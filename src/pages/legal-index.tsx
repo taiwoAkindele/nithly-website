@@ -3,7 +3,7 @@ import { documentKinds, documentPath, documents } from '../legal/documents';
 import { Link } from '../router';
 
 export const LegalIndex = () => (
-  <div className="prose">
+  <div className="prose container section">
     <PageTitle title="Legal">Terms and policies</PageTitle>
     <p className="lede">
       The documents that govern using Nithly. Every version stays at its own address, so you can

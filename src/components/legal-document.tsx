@@ -24,7 +24,7 @@ export const LegalDocument = ({ title, meta, sections }: LegalDocumentProps) => 
     heading: section.numbered === false ? section.title : `${++number}. ${section.title}`,
   }));
   return (
-    <article className="prose">
+    <article className="prose container section">
       <PageTitle title={title}>{title}</PageTitle>
       <p className="meta">{meta}</p>
       <nav className="contents" aria-labelledby="contents-title">

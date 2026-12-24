@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { fields, topics, checkFields } from '../src/forms/fields.ts';
+import { handleForm, readConfig, submit } from '../server/handler.ts';
+
+// This harness uses reserved origins, random in-memory identifiers and an injected transport.
+const site = 'https://preview.example.test';
+const forms = 'https://forms.example.test';
+const key = randomUUID();
+const input = { name: 'Adé O’Neil', email: 'ada@example.test', company: 'Design Co' };
+const contact = { ...input, topic: 'Support', message: 'Please help.' };
+const demo = {
+  ...input,
+  website: 'https://example.test',
+  phone: '+44 (20) 1234 5678',
+  goal: 'Collect more enquiries.',
+};
+
+const mapping = (kind, prefix) => {
+  const types = {
+    text: 'short_text',
+    url: 'short_text',
+    textarea: 'long_text',
+    email: 'email',
+    tel: 'phone',
+    select: 'single_choice',
+  };
+  return JSON.stringify({
+    version: 1,
+    publicId: prefix.repeat(22),
+    consentWording: null,
+    fields: Object.fromEntries(
+      fields[kind].map(({ name, label, required, type, limit }, i) => [
+        name,
+        {
+          id: 'fld_' + prefix.repeat(15) + i,
+          label,
+          required,
+          type: types[type],
+          maxLength: limit,
+          ...(type === 'select' && {
+            options: Object.fromEntries(
+              topics.map((topic, j) => [topic, 'opt_' + prefix.repeat(15) + j]),
+            ),
+          }),
+        },
+      ]),
+    ),
+  });
+};
+const env = {
+  VITE_SITE_ORIGIN: site,
+  NITHLY_FORMS_API_ORIGIN: forms,
+  NITHLY_INTAKE: 'test',
+  VERCEL_ENV: 'preview',
+  NITHLY_TEST_PREVIEW: 'true',
+  NITHLY_RATE_LIMIT_READY: 'true',
+  NITHLY_CONTACT_FORM: mapping('contact', 'a'),
+  NITHLY_DEMO_FORM: mapping('book-a-demo', 'b'),
+  NITHLY_CONTACT_FORM_API_KEY: 'nk_test_' + 'c'.repeat(43),
+  NITHLY_DEMO_FORM_API_KEY: 'nk_test_' + 'd'.repeat(43),
+};
+const config = readConfig(env);
+const request = (kind, answers, headers = {}, body = JSON.stringify({ answers, fax: '' })) =>
+  new Request(site + '/api/forms/' + kind, {
+    method: 'POST',
+    headers: {
+      Origin: site,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': key,
+      ...headers,
+    },
+    body,
+  });
+
+test('unknown routes, disabled intake and absent or mismatched configuration fail closed', async () => {
+  assert.equal((await handleForm(request('other', contact), env)).status, 404);
+  assert.equal(
+    (await handleForm(request('contact', contact), { ...env, NITHLY_TEST_PREVIEW: 'false' }))
+      .status,
+    503,
+  );
+  assert.equal((await handleForm(new Request(site + '/api/forms/contact'), env)).status, 200);
+  assert.ok(config);
+  for (const override of [
+    { NITHLY_CONTACT_FORM: '' },
+    { NITHLY_DEMO_FORM: env.NITHLY_CONTACT_FORM },
+    { NITHLY_INTAKE: 'live' },
+    { NITHLY_RATE_LIMIT_READY: 'false' },
+    { NITHLY_FORMS_API_ORIGIN: 'http://forms.example.test' },
+    { NITHLY_FORMS_API_ORIGIN: site },
+    { NITHLY_LIVE_FORMS_ORIGIN: forms },
+    { NITHLY_DEMO_FORM_API_KEY: 'nk_live_' + 'e'.repeat(43) },
+    { NITHLY_CONTACT_FORM: env.NITHLY_CONTACT_FORM.replace('Support', 'Sales') },
+    { NITHLY_DEMO_FORM: env.NITHLY_DEMO_FORM.replace('short_text', 'long_text') },
+    {
+      NITHLY_CONTACT_FORM: env.NITHLY_CONTACT_FORM.replace(
+        '"consentWording":null',
+        '"consentWording":"Subscribe"',
+      ),
+    },
+  ])
+    assert.equal(readConfig({ ...env, ...override }), null);
+});
+
+test('schema validation accepts international input and rejects invalid or extra fields', () => {
+  assert.deepEqual(checkFields('book-a-demo', demo).errors, {});
+  assert.deepEqual(checkFields('contact', { ...contact, company: '', topic: '' }).errors, {});
+  assert.deepEqual(checkFields('book-a-demo', input).errors, {});
+  assert.deepEqual(Object.keys(checkFields('contact', {}).errors), ['name', 'email', 'message']);
+  assert.deepEqual(Object.keys(checkFields('book-a-demo', {}).errors), [
+    'name',
+    'email',
+    'company',
+  ]);
+  assert.equal(checkFields('contact', { ...contact, formId: 'other' }), null);
+  assert.equal(checkFields('contact', { ...contact, email: null }), null);
+  assert.ok(checkFields('contact', { ...contact, topic: 'Unlisted' }).errors.topic);
+  assert.ok(checkFields('contact', { ...contact, message: 'a'.repeat(5001) }).errors.message);
+  assert.ok(checkFields('contact', { ...contact, email: 'bad' }).errors.email);
+  assert.ok(checkFields('book-a-demo', { ...demo, phone: '123' }).errors.phone);
+  for (const website of [
+    'javascript:alert(1)',
+    'https://a:b@example.test',
+    'https://example.test/?private',
+    'https://example.test/#id',
+  ]) {
+    assert.ok(checkFields('book-a-demo', { ...demo, website }).errors.website);
+  }
+});
+
+test('refuse malformed, oversized, cross-origin, spam and invalid submissions before forwarding', async () => {
+  const fail = () => {
+    throw new Error('Unexpected upstream call');
+  };
+  for (const [req, status] of [
+    [request('contact', contact, { Origin: 'https://other.example.test' }), 403],
+    [request('contact', contact, { 'Content-Type': 'text/plain' }), 415],
+    [request('contact', contact, { 'Idempotency-Key': 'invalid' }), 422],
+    [request('contact', contact, {}, '{'), 400],
+    [request('contact', contact, {}, ' '.repeat(32769)), 413],
+    [request('contact', contact, {}, JSON.stringify({ answers: contact, fax: 'bot' })), 400],
+    [request('contact', { ...contact, form: 'other' }), 400],
+    [request('contact', {}), 422],
+  ])
+    assert.equal((await submit(req, config, 'contact', fail)).status, status);
+});
+
+test('separate routing, published IDs, no dashboard credentials, and same-key replay', async () => {
+  for (const [kind, answers] of [
+    ['contact', contact],
+    ['book-a-demo', demo],
+  ]) {
+    const outgoing = [];
+    const id = randomUUID();
+    const transport = async (url, init) => {
+      outgoing.push({ url, init });
+      return Response.json(
+        { received: true, id },
+        outgoing.length === 1
+          ? { status: 201 }
+          : { status: 200, headers: { 'Idempotent-Replayed': 'true' } },
+      );
+    };
+    for (let i = 0; i < 2; i++) {
+      const result = await submit(
+        request(kind, answers, { Cookie: 'ignored' }),
+        config,
+        kind,
+        transport,
+      );
+      assert.equal(result.status, 200);
+      assert.deepEqual(await result.json(), { received: true });
+    }
+    const binding = config.forms[kind];
+    const { url, init } = outgoing[0];
+    assert.equal(
+      url,
+      forms + '/api/v1/public/integrations/forms/' + binding.publicId + '/submissions',
+    );
+    assert.deepEqual(init.headers, {
+      Authorization: 'Bearer ' + binding.key,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': key,
+    });
+    assert.equal(init.credentials, 'omit');
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.body, outgoing[1].init.body);
+    assert.deepEqual(
+      JSON.parse(init.body).answers,
+      Object.fromEntries(
+        Object.entries(answers).map(([field, value]) => [
+          binding.fieldIds[field],
+          field === 'topic' ? binding.options[value] : value,
+        ]),
+      ),
+    );
+  }
+});
+
+test('only a valid stored or replayed receipt succeeds, and errors are redacted', async () => {
+  for (const [status, body, expected] of [
+    [201, { received: true }, 502],
+    [201, { received: false, id: randomUUID() }, 502],
+    [200, { received: true, id: randomUUID() }, 502],
+    [401, {}, 503],
+    [404, {}, 503],
+    [409, {}, 503],
+    [429, {}, 429],
+    [422, { code: 'unknown_fields' }, 502],
+    [500, {}, 502],
+    [
+      422,
+      {
+        code: 'validation_failed',
+        fields: { [config.forms.contact.fieldIds.email]: 'invalid_email' },
+      },
+      422,
+    ],
+  ]) {
+    const response = await submit(request('contact', contact), config, 'contact', async () =>
+      Response.json(body, { status }),
+    );
+    assert.equal(response.status, expected);
+    const payload = await response.json();
+    assert.deepEqual(payload, expected === 422 ? { fields: { email: 'Check this answer.' } } : {});
+  }
+  const failed = await submit(request('contact', contact), config, 'contact', async () => {
+    throw new DOMException('Timeout', 'TimeoutError');
+  });
+  assert.equal(failed.status, 502);
+});

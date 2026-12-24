@@ -27,7 +27,7 @@ const subprocessors: readonly { name: string; role: string; data: string }[] = [
 ];
 
 export const Subprocessors = () => (
-  <>
+  <div className="container section">
     <div className="prose">
       <PageTitle title="Subprocessors">Subprocessors</PageTitle>
       <p className="meta">Draft · Last updated 23 December 2026</p>
@@ -69,5 +69,5 @@ export const Subprocessors = () => (
         from the service.
       </p>
     </div>
-  </>
+  </div>
 );

@@ -2,7 +2,7 @@ import { PageTitle } from '../components/page-title';
 import { Link } from '../router';
 
 export const NotFound = () => (
-  <div className="prose">
+  <div className="prose container section">
     <PageTitle title="Page not found">Page not found</PageTitle>
     <p className="lede">This page doesn't exist, or it has moved.</p>
     <p>

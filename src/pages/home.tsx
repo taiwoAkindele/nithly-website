@@ -1,62 +1,93 @@
-import { PageTitle } from '../components/page-title';
+import { Benefits, Capabilities, FinalAction, Hero } from '../components/marketing';
 import { Link } from '../router';
-import { dashboardOrigin } from '../site';
-
-const features: readonly [string, string][] = [
-  [
-    'Connect your website',
-    'Prove you own your domain with a DNS record, so only you collect on it.',
-  ],
-  [
-    'Publish accessible forms',
-    'Build a form, preview it, and publish it as a hosted page or embed it on your site.',
-  ],
-  [
-    'Review and export responses',
-    'Spam is set aside. Real responses can be searched and exported as a spreadsheet.',
-  ],
-  [
-    'Tell your team',
-    'Team members get an email when a response arrives, with no personal details in it.',
-  ],
-];
 
 export const Home = () => (
   <>
-    <section className="hero" aria-labelledby="hero-title">
-      <PageTitle title="Turn website visitors into leads" id="hero-title">
-        Turn website visitors into leads
-      </PageTitle>
-      <p className="lede">
-        Nithly helps businesses in Nigeria and across Africa capture enquiries from their own
-        websites, see every response in one place, and let the team know the moment a new lead
-        arrives.
-      </p>
-      <div className="actions">
-        <a className="button" href={`${dashboardOrigin}/sign-up`}>
-          Create an account
-        </a>
-        <Link to="/legal/">Read our terms and policies</Link>
+    <Hero
+      title={
+        <>
+          Turn customer interest into <span>business opportunities.</span>
+        </>
+      }
+      intro="Capture leads, keep customer enquiries organised and give your team the information it needs to win more customers."
+      visual="detail"
+    >
+      <p className="tagline">Built for African ambition.</p>
+    </Hero>
+    <Benefits
+      title="Make more of every customer enquiry."
+      items={[
+        [
+          'Turn interest into leads.',
+          'Give potential customers a clear way to express interest through online forms.',
+        ],
+        [
+          'Keep opportunities in sight.',
+          'See incoming enquiries together instead of losing track of responses across tools.',
+        ],
+        [
+          'Make follow-up easier.',
+          'Give your team the customer information it needs to take the next step.',
+        ],
+      ]}
+    />
+    <Capabilities />
+    <Benefits
+      title="Built for the people growing businesses."
+      items={[
+        [
+          'Growing businesses',
+          'Make it easier for customers to reach you and keep their enquiries organised.',
+        ],
+        [
+          'Marketing teams',
+          'Make the most of campaign interest with a clearer view of incoming enquiries.',
+        ],
+        [
+          'Digital agencies',
+          'Give clients a dependable way to capture enquiries and keep their responses accessible.',
+        ],
+      ]}
+    />
+    <section className="trust section">
+      <div className="container split">
+        <h2>Stay in control of customer data.</h2>
+        <div>
+          <p>Manage who can access customer information and how it is collected and retained.</p>
+          <Link to="/privacy" className="text-link">
+            Read the privacy policy{' '}
+            <span aria-hidden="true" className="arrow">
+              →
+            </span>
+          </Link>
+        </div>
       </div>
     </section>
-
-    <h2>What you can do today</h2>
-    <ul className="cards">
-      {features.map(([title, text]) => (
-        <li className="card" key={title}>
-          <h3>{title}</h3>
-          <p>{text}</p>
-        </li>
-      ))}
-    </ul>
-
-    <h2>Privacy built in</h2>
-    <div className="prose">
-      <p>
-        Forms work without tracking scripts or cookies. Each form shows the business's own privacy
-        notice, responses are deleted on schedule, and a person's records can be found, copied,
-        corrected or deleted on request.
-      </p>
-    </div>
+    <section className="vision section">
+      <div className="container split">
+        <div>
+          <h2>From customer interest to stronger relationships.</h2>
+          <p>
+            We’re building a connected customer platform to help African businesses acquire, manage,
+            convert and retain customers through CRM, marketing, sales and automation.
+          </p>
+        </div>
+        <div className="convergence" aria-hidden="true">
+          <div>
+            {['CRM', 'Marketing', 'Sales', 'Automation'].map((label) => (
+              <span key={label}>{label}</span>
+            ))}
+          </div>
+          <div className="paths">
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+          <img src="/brand/nithly-mark-dark.svg" alt="" width="84" height="84" />
+        </div>
+      </div>
+    </section>
+    <FinalAction />
   </>
 );

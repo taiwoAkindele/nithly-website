@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 type PageTitleProps = {
   /** The browser tab's title, before "Nithly". */
@@ -11,13 +11,8 @@ type PageTitleProps = {
  * The page's heading. It takes focus after moving between pages, so screen readers announce the
  * new page; it isn't in the Tab order, so it shows no focus ring.
  */
-export const PageTitle = ({ title, id, children }: PageTitleProps) => {
-  useEffect(() => {
-    document.title = `${title}: Nithly`;
-  }, [title]);
-  return (
-    <h1 id={id} tabIndex={-1}>
-      {children}
-    </h1>
-  );
-};
+export const PageTitle = ({ id, children }: PageTitleProps) => (
+  <h1 id={id} tabIndex={-1}>
+    {children}
+  </h1>
+);

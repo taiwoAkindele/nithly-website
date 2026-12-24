@@ -1,0 +1,66 @@
+[
+  {
+    "path": "/",
+    "lcp": 1948,
+    "cls": 0,
+    "interaction": 232,
+    "js": 1684
+  },
+  {
+    "path": "/",
+    "lcp": 1488,
+    "cls": 0,
+    "interaction": 184,
+    "js": 1684
+  },
+  {
+    "path": "/",
+    "lcp": 1832,
+    "cls": 0,
+    "interaction": 136,
+    "js": 1684
+  },
+  {
+    "path": "/products/forms",
+    "lcp": 2156,
+    "cls": 0,
+    "interaction": 120,
+    "js": 1684
+  },
+  {
+    "path": "/products/forms",
+    "lcp": 1852,
+    "cls": 0,
+    "interaction": 128,
+    "js": 1684
+  },
+  {
+    "path": "/products/forms",
+    "lcp": 2328,
+    "cls": 0,
+    "interaction": 120,
+    "js": 1684
+  },
+  {
+    "path": "/book-a-demo",
+    "lcp": 1336,
+    "cls": 0,
+    "interaction": 80,
+    "js": 3918
+  },
+  {
+    "path": "/book-a-demo",
+    "lcp": 1912,
+    "cls": 0,
+    "interaction": 96,
+    "js": 3918
+  },
+  {
+    "path": "/book-a-demo",
+    "lcp": 1356,
+    "cls": 0,
+    "interaction": 88,
+    "js": 3918
+  }
+]
+

@@ -1,0 +1,109 @@
+@media (prefers-reduced-motion: no-preference) {
+  .site-header {
+    transition:
+      background-color var(--motion-normal),
+      border-color var(--motion-normal);
+  }
+  .button,
+  a,
+  summary,
+  input,
+  select,
+  textarea {
+    transition:
+      color var(--motion-fast),
+      background-color var(--motion-fast),
+      border-color var(--motion-fast),
+      transform var(--motion-fast);
+  }
+  .button:not(:disabled):active {
+    transform: scale(0.98);
+  }
+  .arrow,
+  .chevron,
+  .menu-icon {
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+  a:hover .arrow,
+  a:focus-visible .arrow {
+    transform: translateX(3px);
+  }
+  .products-menu[open] .dropdown,
+  .menu-btn[aria-expanded='true'] + .site-nav {
+    animation: enter var(--motion-normal) var(--ease-out);
+  }
+  .hero .ribbons {
+    animation: settle 780ms var(--ease-out);
+  }
+  .hero .shot-detail {
+    animation: arrive 1.75s var(--ease-out);
+  }
+  .hero .shot-forms,
+  .hero .shot-websites {
+    animation: arrive 1.45s var(--ease-out);
+  }
+  .hero .shot-list {
+    animation: arrive 1.25s var(--ease-out);
+  }
+  .revealed .benefit,
+  .revealed .artwork {
+    animation: reveal var(--motion-reveal) var(--ease-out);
+  }
+  .revealed .benefit:nth-child(2) {
+    animation-delay: 50ms;
+  }
+  .revealed .benefit:nth-child(3) {
+    animation-delay: 100ms;
+  }
+  .revealed .paths {
+    animation: connect 740ms var(--ease-out);
+    transform-origin: left;
+  }
+
+  @keyframes enter {
+    from {
+      opacity: 0.6;
+      transform: translateY(-6px);
+    }
+  }
+  @keyframes settle {
+    from {
+      transform: translate(17px, 12px);
+      opacity: 0.6;
+    }
+  }
+  @keyframes arrive {
+    0% {
+      transform: translateY(16px);
+    }
+    35% {
+      transform: translateY(10px);
+    }
+    70% {
+      transform: none;
+      box-shadow:
+        0 0 0 3px #5243e440,
+        0 16px 40px #171a2f1c;
+    }
+  }
+  @keyframes reveal {
+    from {
+      transform: translateY(12px);
+    }
+  }
+  @keyframes connect {
+    from {
+      transform: scaleX(0.65);
+      opacity: 0.5;
+    }
+  }
+  @media (max-width: 660px) {
+    .hero .shot-list,
+    .revealed .benefit {
+      animation: none;
+    }
+    .hero .ribbons {
+      animation-duration: 550ms;
+    }
+  }
+}

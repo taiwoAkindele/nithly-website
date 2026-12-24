@@ -1,0 +1,71 @@
+/* Nithly brand v2 — source tokens. Keep brand and application semantics distinct. */
+:root {
+  /* Immutable identity palette */
+  --nithly-ink: #171A2F;
+  --nithly-iris: #5243E4;
+  --nithly-periwinkle: #D9D5FF;
+  --nithly-ivory: #F9F5EA;
+  --nithly-slate: #2A2F48;
+  /* Typography */
+  --nithly-font-display: "Manrope", "Inter", system-ui, sans-serif;
+  --nithly-font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --nithly-radius-sm: 6px;
+  --nithly-radius-md: 8px;
+  --nithly-radius-lg: 12px;
+  --nithly-radius-xl: 16px;
+  --nithly-space-1: 4px;
+  --nithly-space-2: 8px;
+  --nithly-space-3: 12px;
+  --nithly-space-4: 16px;
+  --nithly-space-6: 24px;
+  --nithly-space-8: 32px;
+  /* Light product application: use warm ivory mostly on marketing surfaces */
+  --nithly-background: #F7F8FC;
+  --nithly-surface: #FFFFFF;
+  --nithly-surface-subtle: #F0F1F7;
+  --nithly-foreground: #171A2F;
+  --nithly-muted-foreground: #596176;
+  --nithly-border: #D9DCE6;
+  --nithly-control-border: #778196;
+  --nithly-primary: #5243E4;
+  --nithly-primary-hover: #4234CD;
+  --nithly-primary-foreground: #FFFFFF;
+  --nithly-accent: #EFEDFF;
+  --nithly-accent-foreground: #392DB6;
+  --nithly-link: #4234CD;
+  --nithly-focus: #5243E4;
+  --nithly-success: #146B4A;
+  --nithly-success-bg: #E5F6ED;
+  --nithly-warning: #85510C;
+  --nithly-warning-bg: #FFF2D6;
+  --nithly-danger: #B52F43;
+  --nithly-danger-bg: #FFF0F1;
+  --nithly-info: #2045A0;
+  --nithly-info-bg: #EAF1FF;
+  color-scheme: light;
+}
+[data-theme="dark"], .dark {
+  --nithly-background: #111427;
+  --nithly-surface: #171A2F;
+  --nithly-surface-subtle: #22263D;
+  --nithly-foreground: #F6F5FF;
+  --nithly-muted-foreground: #B8BED2;
+  --nithly-border: #434A61;
+  --nithly-control-border: #7B849C;
+  --nithly-primary: #A69BFF;
+  --nithly-primary-hover: #B9B0FF;
+  --nithly-primary-foreground: #171A2F;
+  --nithly-accent: #302951;
+  --nithly-accent-foreground: #D9D5FF;
+  --nithly-link: #C1B9FF;
+  --nithly-focus: #A69BFF;
+  --nithly-success: #8AE0AF;
+  --nithly-success-bg: #17382C;
+  --nithly-warning: #FFD189;
+  --nithly-warning-bg: #3B2D1A;
+  --nithly-danger: #FFB0B9;
+  --nithly-danger-bg: #42242F;
+  --nithly-info: #B2CAFF;
+  --nithly-info-bg: #23345C;
+  color-scheme: dark;
+}

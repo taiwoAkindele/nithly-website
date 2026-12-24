@@ -1,84 +1,78 @@
-# nithly-website
+# Nithly website
 
-Nithly's public website: a short home page and the legal documents workspace owners accept before their forms take real responses. It is a small single-page app built with Vite, React and TypeScript. It has no router library, no cookies, no analytics and no third-party scripts. The colours and logos are the dashboard's own (`nithly-web/src/styles/tokens.css`, `nithly-web/src/assets/brand/`).
+The public site uses React 19, strict TypeScript and Vite. React renders each page at build time. The browser loads a small navigation and motion script, with a separate module on the two enquiry pages. The website has no analytics or tracking cookies. Current legal documents are **drafts for staging**. See the [release checklist](evidence/RELEASE.md) before publishing.
 
-**Status: drafts for staging.** Every document is a draft, not in force and not legal advice. Each page says so in a banner, and points still open are marked **[to decide]**. The open decisions are listed in `nithly-server/docs/legal-responsibilities.md`. The site is hidden from search engines by `public/robots.txt`, a `noindex` header and a `noindex` meta tag.
+## Local development
 
-## Working on it
-
-Node.js 24 and pnpm, as in the other repositories.
+Use Node 24 or later and pnpm 12.26.0. The website build is independent of the dashboard and server repositories.
 
 ```sh
-pnpm install
-pnpm dev        # http://localhost:5173
-pnpm build      # type-checks, then writes the site to dist/
-pnpm preview    # serves dist/
+pnpm install --frozen-lockfile
+pnpm dev
+pnpm build
+pnpm test
+pnpm preview --host 127.0.0.1 --port 4193 --strictPort
 ```
 
-## Pages
+The build type-checks, builds the browser bundle, renders the React route registry and writes the static site to `dist/`. The local preview uses the same security headers and shows the unavailable state for unconfigured forms. Run `pnpm test` after a build. The local browser tests use Playwright and axe already installed in the sibling `nithly-web` repository. With the preview running, use `pnpm test:browser` and `pnpm test:lab`. Set `NITHLY_BROWSER_PATH` to an installed Chromium executable if Playwright cannot find its browser.
 
-| Address                      | What                                                                         |
-| ---------------------------- | ---------------------------------------------------------------------------- |
-| `/`                          | Home                                                                         |
-| `/legal/`                    | The documents and their current versions                                     |
-| `/legal/terms/<version>/`    | Terms of Service                                                             |
-| `/legal/dpa/<version>/`      | Data Processing Agreement, with the processing details and security measures |
-| `/legal/privacy/<version>/`  | Nithly's Privacy Policy, for account holders                                 |
-| `/legal/subprocessors/`      | The subprocessor list, kept current                                          |
-| `/terms`, `/dpa`, `/privacy` | Lead to the current version of each document                                 |
+## Site structure
 
-## How it fits together
+- `src/app.tsx` defines the pages and copy for metadata. `src/render.tsx` renders HTML and structured data. `scripts/prerender.mjs` generates the site, validates the legal redirects and checks the indexing policy.
+- `src/pages/`, `src/components/`, `src/nithly.css`, `src/styles.css` and `src/motion.css` contain page content, navigation, brand tokens and responsive styles.
+- `src/forms/` contains the website fields, validation and browser states. `api/forms/[kind].js` is the Vercel server function. `server/handler.ts` validates configuration and requests, forwards only mapped answers and checks the receipt. A static file host alone cannot run this adapter. [Vercel Node runtime](https://vercel.com/docs/functions/runtimes/node-js)
+- `public/product/` contains screenshots of the current dashboard built from the local source, with synthetic example data. `public/fonts/` contains Inter and its SIL licence. The display stack uses the supplied Manrope, Inter and system fallback order.
+- `public/studio.webp` is a generated editorial illustration. [Asset notes](evidence/ASSETS.md) and [test evidence](evidence/RELEASE.md) accompany the build.
 
+## Configuration
+
+Use the variable names in [.env.example](.env.example). Set public variables per deployment. Store private values in the server runtime’s secret configuration. Keep API keys out of browser variables, documentation, test reports and logs.
+
+| Variable | Meaning |
+| --- | --- |
+| VITE_SITE_ORIGIN | Exact HTTPS site origin. Local default http://localhost:5173. |
+| VITE_DASHBOARD_ORIGIN | Dashboard origin for /sign-in and /sign-up. Local default https://app.staging.nithly.com. |
+| VITE_SIGNUP_ENABLED | Set true only after verifying self-service signup. Defaults to Book a demo. |
+| VITE_INDEX_PUBLIC | Defaults to false. Indexing requires approved content, a production build and matching host headers. |
+| NITHLY_INTAKE | Empty disables intake. Use test for a protected synthetic preview and live only after release approval. |
+| NITHLY_TEST_PREVIEW | Set true only on the protected Vercel preview for synthetic testing with Test keys. |
+| NITHLY_FORMS_API_ORIGIN | Exact HTTPS public Forms origin from the published guides. Staging uses https://forms.staging.nithly.com. |
+| NITHLY_LIVE_SITE_ORIGIN, NITHLY_LIVE_FORMS_ORIGIN | Approved production origin pair. Used to reject cross-environment configuration. |
+| NITHLY_RATE_LIMIT_READY | Set true only after applying distributed rate limits to both POST routes at the host. The application also checks a honeypot, the origin and the request size. |
+| NITHLY_CONTACT_FORM, NITHLY_DEMO_FORM | Separate server-side JSON mappings from the two published guides. |
+| NITHLY_CONTACT_FORM_API_KEY, NITHLY_DEMO_FORM_API_KEY | Server-only website keys. Test and Live keys are distinct. The same website-scoped key can serve both forms on one website. |
+
+## Connecting the forms
+
+In the authorised workspace, create and publish two dedicated forms on the same website. Confirm collection readiness and retention, the designated email question, notification recipients and the published version. The website adapter expects no marketing consent question. In Share → Use your own server, check the exact endpoint, published field keys and option IDs. Check the published text limits in Build with no unpublished edits.
+
+| Website field | Contact | Demo | Nithly type and limit |
+| --- | --- | --- | --- |
+| name | Full name, required | Full name, required | short_text, 120 |
+| email | Email address, required | Work email, required | email, 254 |
+| company | Company name, optional | Company name, required | short_text, 150 |
+| topic | Topic, optional | — | single_choice, Product enquiry, Support, Partnership, Other |
+| message | Message, required | — | long_text, 5000 |
+| website | — | Website, optional | short_text, 500, with HTTP(S) URL validation |
+| phone | — | Phone number, optional | phone, 40 |
+| goal | — | What would you like to achieve?, optional | long_text, 5000 |
+
+Each mapping contains `publicId`, positive integer `version`, `consentWording` set to null and `fields` keyed by website field name. Each field contains the actual `id`, `label`, `type` and `required` flag. Text fields also require `maxLength` as listed above, with no minimum. Topic requires an `options` object keyed by the four exact labels with published option IDs as values. The two public IDs must differ. Use only the actual published values. The adapter checks the stored mapping, while the upstream checks the current published schema. Review the mapping after each publication. The API has no version pin for a submission without marketing consent.
+
+The website sends JSON to its own `/api/forms/contact` and `/api/forms/book-a-demo`. The server sends a Bearer-authenticated request to `/api/v1/public/integrations/forms/{publicId}/submissions` on the public host without an Origin or dashboard cookie. A 201 receipt or a 200 replay with the required header and valid receipt is necessary for success. Retries within the page reuse the same key and payload for up to seven days. After a reload, verify the earlier request in Nithly before retrying. No answers or tokens go into browser storage.
+
+## Isolated native tests
+
+The test uses only the disposable e2e services, with a dedicated project name, in-memory MongoDB and local Mailpit. It uses the existing local E2E image with current source mounted read-only. Confirm that ports 3100 and 8026 are free and that the project belongs exclusively to this test. From `nithly-server`, start the test services using the existing image.
+
+```sh
+docker compose -p nithly-website-check-24 --env-file .env.example --profile e2e -f compose.yaml -f ../nithly-website/tests/compose.yaml up --no-build --pull never --detach --wait api-e2e mongo-e2e mongo-e2e-init mailpit-e2e
 ```
-index.html                 the one HTML page
-public/                    copied as is: logos, favicon, robots.txt
-src/main.tsx               starts the app
-src/app.tsx                which page each address shows, and the short addresses
-src/router.tsx             a small router on the History API, and <Link>
-src/site.ts                the dashboard's address, and whether the site is a draft
-src/components/            the page layout, the legal document layout, page headings
-src/pages/                 home, the legal index, subprocessors, not found
-src/legal/documents.ts     every document and its versions
-src/legal/<kind>-<version>.tsx   the text of one version of one document
-src/styles.css             all the styles
-```
 
-Vercel sends every address that isn't a file to `index.html` (`vercel.json`), and the app picks the page. Links between pages change the page without reloading it, then move focus to the new page's heading so screen readers announce it.
+With the local website preview running on port 4193, run `pnpm test:native` from `nithly-website`. It checks the disposable database and seeds only when empty. It publishes fresh synthetic forms, obtains a Test key, runs both pages, drops the first reply after storage, retries and reads the stored responses through an authenticated owner session. A separate local-only notification check uses the isolated server’s production environment and Mailpit. All keys and session data stay in test process memory. The evidence file contains only redacted IDs and outcomes. Stopping the disposable stack clears its in-memory test data.
 
-## Publishing a new version of a document
+## Legal versions and deployment
 
-A version never changes once someone may have accepted it. A change is a new version.
+Versioned agreements stay at their original addresses under `/legal/`. For each approved revision, add a new document component and update `src/legal/documents.ts`, the aliases in `vercel.json` and the matching agreement URLs in the server’s approved environment. Preserve earlier versions. Review the website enquiry notice separately from the account privacy policy. Keep `src/forms/approval.ts` in draft mode until the reviewed website notices and terms are in place. Test mode can run independently on a protected preview.
 
-1. Copy the current version's file, for example `src/legal/terms-staging-2026-12.tsx` to `src/legal/terms-2027-01.tsx`, and rename the component inside it.
-2. In `src/legal/documents.ts`, add it to that document's `versions` and set `current` to it. Keep the old versions listed so their addresses keep working.
-3. Update links between documents that should point to the new version. They name a version on purpose.
-4. Set the server's agreement variables to the new version (below).
-
-## Deploying (Vercel)
-
-1. Vercel: Add New → Project → import this repository. `vercel.json` sets the framework (Vite), `pnpm build` and the `dist` output.
-2. Domain: add `staging.nithly.com`. In Cloudflare, add the CNAME Vercel shows, as **DNS only**.
-3. Deployment Protection: turn Vercel Authentication off for this project, or owners can't open the links from the dashboard.
-4. On the staging API service in Render, set:
-
-   | Variable             | Value                                                     |
-   | -------------------- | --------------------------------------------------------- |
-   | `TERMS_VERSION`      | `staging-2026-12`                                         |
-   | `TERMS_URL`          | `https://staging.nithly.com/legal/terms/staging-2026-12/` |
-   | `DPA_VERSION`        | `staging-2026-12`                                         |
-   | `DPA_URL`            | `https://staging.nithly.com/legal/dpa/staging-2026-12/`   |
-   | `AGREEMENTS_SUMMARY` | `Draft agreements for staging tests only.`                |
-
-## Before production
-
-- Have the documents written or approved with legal advice, and fill in every **[to decide]**.
-- Publish them as a new version, for example `2027-01`, and set `draft` to `false` in `src/site.ts` to remove the banners.
-- Set `dashboardOrigin` in `src/site.ts` to `https://app.nithly.com`.
-- Remove the `noindex` meta tag from `index.html`, the `X-Robots-Tag` header from `vercel.json`, and the `Disallow` from `public/robots.txt`. Serve the site on `nithly.com`.
-- Set the production server's agreement variables to the new version's addresses.
-
-## Security headers
-
-`vercel.json` sets a strict Content Security Policy: `default-src 'none'`, with scripts, styles and images from the site itself only. Inline scripts and inline styles are refused, so don't use `style={...}` or `dangerouslySetInnerHTML`. Put styles in `src/styles.css`.
-
-Addresses that aren't a page show the "Page not found" view, but Vercel answers them with status 200, because the app decides which page exists. The site isn't indexed while it is a draft, so this doesn't matter yet.
+The current deployment configuration keeps all pages out of search results. Verify preview access protection independently of robots directives. For an authorised release, review the host header policy and canonical origins together. The prerender script rejects public indexing if the host still sends a global noindex header. The complete release and rollback steps are in the [acceptance checklist](evidence/RELEASE.md).
