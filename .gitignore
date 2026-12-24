@@ -2,5 +2,6 @@ node_modules
 dist
 .render
 .qa
+/evidence
 .env*
 !.env.example
