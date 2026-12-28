@@ -35,15 +35,15 @@ Use the variable names in [.env.example](.env.example). Set public variables per
 | VITE_SIGNUP_ENABLED | Set true only after verifying self-service signup. Defaults to Book a demo. |
 | VITE_INDEX_PUBLIC | Defaults to false. Indexing requires approved content, a production build and matching host headers. |
 | VITE_NITHLY_TRACKING_CODE | Optional. This deployment's tracking code, pasted unchanged from its website's Analytics panel in Nithly. Empty means no analytics and no consent banner. Use the code from the same environment as the form keys: the test tracking code with Test keys. The build refuses a code whose host isn't NITHLY_FORMS_API_ORIGIN, or that vercel.json's security policy doesn't allow. |
-| NITHLY_INTAKE | Empty disables intake. Use test for a protected synthetic preview and live only after release approval. |
-| NITHLY_TEST_PREVIEW | Set true only on the protected Vercel preview for synthetic testing with Test keys. |
 | NITHLY_FORMS_API_ORIGIN | Exact HTTPS public Forms origin from the published guides. Staging uses https://forms.staging.nithly.com. |
 | NITHLY_LIVE_SITE_ORIGIN, NITHLY_LIVE_FORMS_ORIGIN | Approved production origin pair. Used to reject cross-environment configuration. |
 | NITHLY_RATE_LIMIT_READY | Set true only after applying distributed rate limits to both POST routes at the host. The application also checks a honeypot, the origin and the request size. |
 | NITHLY_CONTACT_FORM, NITHLY_DEMO_FORM | Separate server-side JSON mappings from the two published guides. |
-| NITHLY_CONTACT_FORM_API_KEY, NITHLY_DEMO_FORM_API_KEY | Server-only website keys. Test and Live keys are distinct. The same website-scoped key can serve both forms on one website. |
+| NITHLY_CONTACT_FORM_API_KEY, NITHLY_DEMO_FORM_API_KEY | Server-only keys for the same website. Both must be Test keys or both Live keys. One website key can serve both forms. Withhold either key to disable both forms. |
 
 ## Connecting the forms
+
+Use Test keys and synthetic data on a protected staging site. Test keys work on Vercel Preview and Production deployments when both the site and Forms API origins differ from their approved production counterparts. Live keys require release approval, a Vercel Production deployment and the approved production origin pair. The website checks the key prefixes for the form status. The Forms API authenticates each key and determines the submission environment.
 
 In the authorised workspace, create and publish two dedicated forms on the same website. Confirm collection readiness and retention, the designated email question, notification recipients and the published version. The website adapter expects no marketing consent question. In Share → Use your own server, check the exact endpoint, published field keys and option IDs. Check the published text limits in Build with no unpublished edits.
 

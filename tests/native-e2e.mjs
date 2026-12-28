@@ -14,7 +14,7 @@ const formsHost = 'http://forms.localhost:3100';
 const api = 'http://localhost:3100/api/v1';
 const project = 'nithly-website-check-24';
 const dashboard = 'http://localhost:5180';
-const env = { VITE_SITE_ORIGIN: site, NITHLY_INTAKE: 'test', NITHLY_FORMS_API_ORIGIN: formsHost };
+const env = { VITE_SITE_ORIGIN: site, NITHLY_FORMS_API_ORIGIN: formsHost };
 const redact = (id) => '…' + id.slice(-6);
 const check = (condition, message) => {
   if (!condition) throw new Error(message);

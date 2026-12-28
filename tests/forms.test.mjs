@@ -52,9 +52,7 @@ const mapping = (kind, prefix) => {
 const env = {
   VITE_SITE_ORIGIN: site,
   NITHLY_FORMS_API_ORIGIN: forms,
-  NITHLY_INTAKE: 'test',
   VERCEL_ENV: 'preview',
-  NITHLY_TEST_PREVIEW: 'true',
   NITHLY_RATE_LIMIT_READY: 'true',
   NITHLY_CONTACT_FORM: mapping('contact', 'a'),
   NITHLY_DEMO_FORM: mapping('book-a-demo', 'b'),
@@ -74,6 +72,33 @@ const request = (kind, answers, headers = {}, body = JSON.stringify({ answers, f
     body,
   });
 
+test('Test keys enable both forms on staging under either Vercel deployment label', async () => {
+  for (const VERCEL_ENV of ['preview', 'production']) {
+    for (const kind of ['contact', 'book-a-demo']) {
+      const response = await handleForm(new Request(site + '/api/forms/' + kind), {
+        ...env,
+        VERCEL_ENV,
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { ready: true, test: true });
+    }
+  }
+});
+
+test('the draft site rejects Live keys even with the approved production origins', async () => {
+  const production = {
+    ...env,
+    VERCEL_ENV: 'production',
+    NITHLY_LIVE_SITE_ORIGIN: site,
+    NITHLY_LIVE_FORMS_ORIGIN: forms,
+    NITHLY_CONTACT_FORM_API_KEY: 'nk_live_' + 'c'.repeat(43),
+    NITHLY_DEMO_FORM_API_KEY: 'nk_live_' + 'd'.repeat(43),
+  };
+  const response = await handleForm(new Request(site + '/api/forms/book-a-demo'), production);
+  assert.deepEqual(await response.json(), { ready: false, test: false });
+  assert.equal((await handleForm(request('book-a-demo', demo), production)).status, 503);
+});
+
 test('only a single route parameter matching the form path is accepted', async () => {
   for (const kind of ['contact', 'book-a-demo']) {
     const path = site + '/api/forms/' + kind;
@@ -83,7 +108,7 @@ test('only a single route parameter matching the form path is accepted', async (
     assert.deepEqual(await response.json(), { ready: true, test: true });
 
     const post = new Request(path + query, { method: 'POST' });
-    assert.equal((await handleForm(post, { ...env, NITHLY_INTAKE: '' })).status, 503);
+    assert.equal((await handleForm(post, { ...env, NITHLY_CONTACT_FORM_API_KEY: '' })).status, 503);
 
     const other = kind === 'contact' ? 'book-a-demo' : 'contact';
     for (const invalid of [
@@ -100,7 +125,7 @@ test('only a single route parameter matching the form path is accepted', async (
 test('unknown routes, disabled intake and absent or mismatched configuration fail closed', async () => {
   assert.equal((await handleForm(request('other', contact), env)).status, 404);
   assert.equal(
-    (await handleForm(request('contact', contact), { ...env, NITHLY_TEST_PREVIEW: 'false' }))
+    (await handleForm(request('contact', contact), { ...env, NITHLY_RATE_LIMIT_READY: 'false' }))
       .status,
     503,
   );
@@ -109,10 +134,14 @@ test('unknown routes, disabled intake and absent or mismatched configuration fai
   for (const override of [
     { NITHLY_CONTACT_FORM: '' },
     { NITHLY_DEMO_FORM: env.NITHLY_CONTACT_FORM },
-    { NITHLY_INTAKE: 'live' },
+    { NITHLY_CONTACT_FORM_API_KEY: undefined },
+    { NITHLY_DEMO_FORM_API_KEY: undefined },
+    { NITHLY_CONTACT_FORM_API_KEY: 'nk_test_invalid' },
+    { NITHLY_CONTACT_FORM_API_KEY: 'nk_live_' + 'e'.repeat(43) },
     { NITHLY_RATE_LIMIT_READY: 'false' },
     { NITHLY_FORMS_API_ORIGIN: 'http://forms.example.test' },
     { NITHLY_FORMS_API_ORIGIN: site },
+    { NITHLY_LIVE_SITE_ORIGIN: site },
     { NITHLY_LIVE_FORMS_ORIGIN: forms },
     { NITHLY_DEMO_FORM_API_KEY: 'nk_live_' + 'e'.repeat(43) },
     { NITHLY_CONTACT_FORM: env.NITHLY_CONTACT_FORM.replace('Support', 'Sales') },

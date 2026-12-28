@@ -85,7 +85,8 @@ const binding = (
 export const readConfig = (env: Environment) => {
   const site = env.VITE_SITE_ORIGIN;
   const origin = env.NITHLY_FORMS_API_ORIGIN;
-  const live = env.NITHLY_INTAKE === 'live';
+  // Both bindings must validate against the same key type.
+  const live = env.NITHLY_CONTACT_FORM_API_KEY?.startsWith('nk_live_') === true;
   const local =
     !env.VERCEL_ENV &&
     !live &&
@@ -98,8 +99,8 @@ export const readConfig = (env: Environment) => {
     origin === site ||
     origin === env.VITE_DASHBOARD_ORIGIN ||
     (!local && env.NITHLY_RATE_LIMIT_READY !== 'true') ||
-    (!local && !live && (env.VERCEL_ENV !== 'preview' || env.NITHLY_TEST_PREVIEW !== 'true')) ||
-    (!live && env.NITHLY_INTAKE !== 'test') ||
+    (!local && env.VERCEL_ENV !== 'preview' && env.VERCEL_ENV !== 'production') ||
+    (live && draft) ||
     (live && (env.VERCEL_ENV !== 'production' || site !== env.NITHLY_LIVE_SITE_ORIGIN)) ||
     (!live && (site === env.NITHLY_LIVE_SITE_ORIGIN || origin === env.NITHLY_LIVE_FORMS_ORIGIN)) ||
     (live && origin !== env.NITHLY_LIVE_FORMS_ORIGIN)
@@ -260,7 +261,7 @@ export const handleForm = async (request: Request, env: Environment, send = fetc
   )
     return respond(404);
   if (request.method !== 'POST' && request.method !== 'GET') return respond(405);
-  const config = draft && env.NITHLY_INTAKE !== 'test' ? null : readConfig(env);
+  const config = readConfig(env);
   if (request.method === 'GET')
     return respond(200, {
       ready: Boolean(config && url.origin === config.site),
