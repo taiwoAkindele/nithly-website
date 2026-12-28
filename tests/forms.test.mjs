@@ -156,6 +156,84 @@ test('unknown routes, disabled intake and absent or mismatched configuration fai
     assert.equal(readConfig({ ...env, ...override }), null);
 });
 
+test('availability diagnostics identify failed checks without exposing configuration', async (t) => {
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const url = site + '/api/forms/book-a-demo';
+  const cases = [
+    [{ VITE_SITE_ORIGIN: undefined }, ['missing_site_origin']],
+    [{ VITE_SITE_ORIGIN: site + '/' }, ['invalid_site_origin']],
+    [{ NITHLY_FORMS_API_ORIGIN: '' }, ['missing_forms_origin']],
+    [{ NITHLY_FORMS_API_ORIGIN: forms + '/' }, ['invalid_forms_origin']],
+    [{ NITHLY_FORMS_API_ORIGIN: site }, ['forms_origin_conflict']],
+    [{ VITE_DASHBOARD_ORIGIN: forms }, ['forms_origin_conflict']],
+    [{ NITHLY_RATE_LIMIT_READY: undefined }, ['rate_limit_not_ready']],
+    [{ VERCEL_ENV: undefined }, ['unsupported_deployment']],
+    [{ NITHLY_LIVE_SITE_ORIGIN: site }, ['site_origin_mode_mismatch']],
+    [{ NITHLY_LIVE_FORMS_ORIGIN: forms }, ['forms_origin_mode_mismatch']],
+    [{ NITHLY_CONTACT_FORM_API_KEY: 'invalid' }, ['contact:invalid_key']],
+    [{ NITHLY_DEMO_FORM_API_KEY: 'nk_live_' + 'a'.repeat(43) }, ['book-a-demo:key_mode_mismatch']],
+    [{ NITHLY_CONTACT_FORM: 'invalid' }, ['contact:invalid_mapping_json']],
+    [{ NITHLY_DEMO_FORM: '{}' }, ['book-a-demo:invalid_mapping']],
+    [
+      { NITHLY_DEMO_FORM: env.NITHLY_DEMO_FORM.replace('Work email', 'Private label') },
+      ['book-a-demo:invalid_field:email'],
+    ],
+    [
+      { NITHLY_CONTACT_FORM: env.NITHLY_CONTACT_FORM.replace('Support', 'Private label') },
+      ['contact:invalid_topic_options'],
+    ],
+    [
+      { NITHLY_DEMO_FORM: env.NITHLY_DEMO_FORM.replace('b'.repeat(22), 'a'.repeat(22)) },
+      ['duplicate_form_id'],
+    ],
+    [
+      { NITHLY_DEMO_FORM: env.NITHLY_DEMO_FORM.replace('b'.repeat(15) + '1', 'b'.repeat(15) + '0') },
+      ['book-a-demo:duplicate_mapping_ids'],
+    ],
+    [
+      {
+        NITHLY_CONTACT_FORM_API_KEY: 'nk_live_' + 'c'.repeat(43),
+        NITHLY_DEMO_FORM_API_KEY: 'nk_live_' + 'd'.repeat(43),
+      },
+      [
+        'live_blocked_in_draft',
+        'live_requires_production',
+        'site_origin_mode_mismatch',
+        'forms_origin_mode_mismatch',
+      ],
+    ],
+    [
+      { NITHLY_CONTACT_FORM_API_KEY: '', NITHLY_DEMO_FORM: '' },
+      ['contact:missing_key', 'book-a-demo:missing_mapping'],
+    ],
+  ];
+  for (const [override, issues] of cases) {
+    warnings.mock.resetCalls();
+    const response = await handleForm(new Request(url), { ...env, ...override });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ready: false, test: false });
+    assert.equal(warnings.mock.callCount(), 1);
+    assert.deepEqual(warnings.mock.calls[0].arguments, [
+      JSON.stringify({ event: 'form_unavailable', form: 'book-a-demo', issues }),
+    ]);
+  }
+
+  warnings.mock.resetCalls();
+  const other = await handleForm(new Request(forms + '/api/forms/contact'), env);
+  assert.deepEqual(await other.json(), { ready: false, test: true });
+  assert.deepEqual(warnings.mock.calls[0].arguments, [
+    JSON.stringify({
+      event: 'form_unavailable',
+      form: 'contact',
+      issues: ['request_origin_mismatch'],
+    }),
+  ]);
+  warnings.mock.resetCalls();
+  await handleForm(new Request(url), env);
+  await handleForm(request('contact', contact), { ...env, NITHLY_CONTACT_FORM: '' });
+  assert.equal(warnings.mock.callCount(), 0);
+});
+
 test('schema validation accepts international input and rejects invalid or extra fields', () => {
   assert.deepEqual(checkFields('book-a-demo', demo).errors, {});
   assert.deepEqual(checkFields('contact', { ...contact, company: '', topic: '' }).errors, {});

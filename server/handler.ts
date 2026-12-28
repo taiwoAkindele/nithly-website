@@ -20,14 +20,24 @@ const binding = (
   raw: string | undefined,
   key: string | undefined,
   live: boolean,
+  issues: string[],
 ): Binding | null => {
-  if (
-    !raw ||
-    !key ||
-    !new RegExp('^nk_' + (live ? 'live' : 'test') + '_[A-Za-z0-9_-]{43}$').test(key)
-  )
+  // Only fixed reasons and website-owned field names may reach the runtime logs.
+  const invalid = (reason: string) => {
+    issues.push(kind + ':' + reason);
     return null;
-  const config: unknown = JSON.parse(raw);
+  };
+  if (!raw) issues.push(kind + ':missing_mapping');
+  if (!key) return invalid('missing_key');
+  if (!/^nk_(live|test)_[A-Za-z0-9_-]{43}$/u.test(key)) return invalid('invalid_key');
+  if (key.startsWith('nk_live_') !== live) return invalid('key_mode_mismatch');
+  if (!raw) return null;
+  let config: unknown;
+  try {
+    config = JSON.parse(raw);
+  } catch {
+    return invalid('invalid_mapping_json');
+  }
   if (
     !isRecord(config) ||
     typeof config.publicId !== 'string' ||
@@ -39,7 +49,7 @@ const binding = (
     !isRecord(config.fields) ||
     Object.keys(config.fields).length !== fields[kind].length
   )
-    return null;
+    return invalid('invalid_mapping');
 
   const fieldIds: Record<string, string> = {};
   const options: Record<string, string> = {};
@@ -63,14 +73,15 @@ const binding = (
       mapped.minLength !== undefined ||
       (['text', 'url', 'textarea'].includes(field.type) && mapped.maxLength !== field.limit)
     )
-      return null;
+      return invalid('invalid_field:' + field.name);
     fieldIds[field.name] = mapped.id;
     if (field.type !== 'select') continue;
     if (!isRecord(mapped.options) || Object.keys(mapped.options).length !== topics.length)
-      return null;
+      return invalid('invalid_topic_options');
     for (const topic of topics) {
       const option = mapped.options[topic];
-      if (typeof option !== 'string' || !/^opt_[a-zA-Z0-9_-]{16}$/u.test(option)) return null;
+      if (typeof option !== 'string' || !/^opt_[a-zA-Z0-9_-]{16}$/u.test(option))
+        return invalid('invalid_topic_options');
       options[topic] = option;
     }
   }
@@ -78,11 +89,11 @@ const binding = (
     new Set(Object.values(fieldIds)).size !== fields[kind].length ||
     new Set(Object.values(options)).size !== Object.keys(options).length
   )
-    return null;
+    return invalid('duplicate_mapping_ids');
   return { publicId: config.publicId, version: config.version, key, fieldIds, options };
 };
 
-export const readConfig = (env: Environment) => {
+export const readConfig = (env: Environment, issues: string[] = []) => {
   const site = env.VITE_SITE_ORIGIN;
   const origin = env.NITHLY_FORMS_API_ORIGIN;
   // Both bindings must validate against the same key type.
@@ -92,33 +103,39 @@ export const readConfig = (env: Environment) => {
     !live &&
     Boolean(site && /^http:\/\/127\.0\.0\.1:\d+$/u.test(site)) &&
     Boolean(origin && /^http:\/\/forms\.localhost:\d+$/u.test(origin));
-  if (
-    !site ||
-    !origin ||
-    (!local && (!httpsOrigin(site) || !httpsOrigin(origin))) ||
-    origin === site ||
-    origin === env.VITE_DASHBOARD_ORIGIN ||
-    (!local && env.NITHLY_RATE_LIMIT_READY !== 'true') ||
-    (!local && env.VERCEL_ENV !== 'preview' && env.VERCEL_ENV !== 'production') ||
-    (live && draft) ||
-    (live && (env.VERCEL_ENV !== 'production' || site !== env.NITHLY_LIVE_SITE_ORIGIN)) ||
-    (!live && (site === env.NITHLY_LIVE_SITE_ORIGIN || origin === env.NITHLY_LIVE_FORMS_ORIGIN)) ||
-    (live && origin !== env.NITHLY_LIVE_FORMS_ORIGIN)
-  )
-    return null;
-  try {
-    const contact = binding(
-      'contact',
-      env.NITHLY_CONTACT_FORM,
-      env.NITHLY_CONTACT_FORM_API_KEY,
-      live,
-    );
-    const demo = binding('book-a-demo', env.NITHLY_DEMO_FORM, env.NITHLY_DEMO_FORM_API_KEY, live);
-    if (!contact || !demo || contact.publicId === demo.publicId) return null;
-    return { site, origin, test: !live, forms: { contact, 'book-a-demo': demo } };
-  } catch {
-    return null;
-  }
+  if (!site) issues.push('missing_site_origin');
+  else if (!local && !httpsOrigin(site)) issues.push('invalid_site_origin');
+  if (!origin) issues.push('missing_forms_origin');
+  else if (!local && !httpsOrigin(origin)) issues.push('invalid_forms_origin');
+  if (origin && (origin === site || origin === env.VITE_DASHBOARD_ORIGIN))
+    issues.push('forms_origin_conflict');
+  if (!local && env.NITHLY_RATE_LIMIT_READY !== 'true') issues.push('rate_limit_not_ready');
+  if (!local && env.VERCEL_ENV !== 'preview' && env.VERCEL_ENV !== 'production')
+    issues.push('unsupported_deployment');
+  if (live && draft) issues.push('live_blocked_in_draft');
+  if (live && env.VERCEL_ENV !== 'production') issues.push('live_requires_production');
+  if (site && (site === env.NITHLY_LIVE_SITE_ORIGIN) !== live)
+    issues.push('site_origin_mode_mismatch');
+  if (origin && (origin === env.NITHLY_LIVE_FORMS_ORIGIN) !== live)
+    issues.push('forms_origin_mode_mismatch');
+
+  const contact = binding(
+    'contact',
+    env.NITHLY_CONTACT_FORM,
+    env.NITHLY_CONTACT_FORM_API_KEY,
+    live,
+    issues,
+  );
+  const demo = binding(
+    'book-a-demo',
+    env.NITHLY_DEMO_FORM,
+    env.NITHLY_DEMO_FORM_API_KEY,
+    live,
+    issues,
+  );
+  if (contact && demo && contact.publicId === demo.publicId) issues.push('duplicate_form_id');
+  if (issues.length || !site || !origin || !contact || !demo) return null;
+  return { site, origin, test: !live, forms: { contact, 'book-a-demo': demo } };
 };
 
 /**
@@ -261,12 +278,14 @@ export const handleForm = async (request: Request, env: Environment, send = fetc
   )
     return respond(404);
   if (request.method !== 'POST' && request.method !== 'GET') return respond(405);
-  const config = readConfig(env);
-  if (request.method === 'GET')
-    return respond(200, {
-      ready: Boolean(config && url.origin === config.site),
-      test: config?.test === true,
-    });
+  const issues: string[] = [];
+  const config = readConfig(env, issues);
+  if (request.method === 'GET') {
+    const ready = Boolean(config && url.origin === config.site);
+    if (config && !ready) issues.push('request_origin_mismatch');
+    if (issues.length) console.warn(JSON.stringify({ event: 'form_unavailable', form: kind, issues }));
+    return respond(200, { ready, test: config?.test === true });
+  }
   if (!config || url.origin !== config.site) return respond(503, { ready: false });
   return submit(request, config, kind, send);
 };
