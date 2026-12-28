@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '../router';
-import { dashboardOrigin, primary, products } from '../site';
+import { analytics, dashboardOrigin, primary, products } from '../site';
 
 export type Banner = 'site' | 'document' | 'list' | 'none';
 
@@ -79,6 +79,39 @@ const SiteHeader = ({ path }: { path: string }) => (
   </header>
 );
 
+/**
+ * Our own analytics consent banner, a fixed panel at the foot of the screen, shown by
+ * `consent.ts` until the visitor chooses. It comes first in the reading order, after the skip
+ * link. Only on a deployment with a tracking code; without scripts it stays hidden and nothing
+ * is collected.
+ */
+const ConsentBanner = () => (
+  <section className="consent" aria-labelledby="consent-title" data-consent hidden>
+    <div className="container consent-inner">
+      <div className="consent-text">
+        <h2 id="consent-title">Analytics on this website</h2>
+        <p>
+          With your permission, we count the pages you visit and how you found us, using Nithly
+          Analytics. Nothing is collected unless you accept, and you can change your mind at any
+          time with Privacy choices at the foot of each page. <Link to="/privacy">Privacy</Link>
+        </p>
+        <p data-consent-control hidden>
+          Your browser sends Global Privacy Control, so analytics stays off.
+        </p>
+        <p data-consent-current hidden />
+      </div>
+      <div className="consent-actions">
+        <button type="button" className="button" data-consent-choice="granted">
+          Accept analytics
+        </button>
+        <button type="button" className="button secondary" data-consent-choice="denied">
+          Decline
+        </button>
+      </div>
+    </div>
+  </section>
+);
+
 const Footer = () => (
   <footer className="site-footer">
     <div className="container footer-grid">
@@ -106,6 +139,11 @@ const Footer = () => (
         <Link to="/privacy">Privacy</Link>
         <Link to="/terms">Terms</Link>
         <Link to="/legal/">Legal documents</Link>
+        {analytics && (
+          <button type="button" className="footer-button" data-consent-open hidden>
+            Privacy choices
+          </button>
+        )}
       </nav>
     </div>
   </footer>
@@ -124,6 +162,7 @@ export const Layout = ({
     <a className="skip-link" href="#main">
       Skip to content
     </a>
+    {analytics && <ConsentBanner />}
     <SiteHeader path={path} />
     {banner !== 'none' && (
       <p className="draft-banner" role="note">

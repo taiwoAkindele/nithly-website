@@ -97,11 +97,44 @@ const sections: readonly Section[] = [
       <ul>
         <li>No advertising, and we don't sell personal data.</li>
         <li>
-          No tracking or analytics cookies. The dashboard uses one essential cookie to keep you
+          No advertising or tracking cookies. The dashboard uses one essential cookie to keep you
           signed in. This website and our forms set no cookies.
         </li>
         <li>No personal data in web addresses, browser storage or logs.</li>
       </ul>
+    ),
+  },
+  {
+    id: 'website-analytics',
+    title: 'Analytics on this website',
+    body: (
+      <>
+        <p>
+          If you accept analytics in the banner, this website uses Nithly Analytics, our own
+          product, to count the pages you visit and how you found us. Nothing is collected until you
+          accept. Browsers that send Global Privacy Control are never counted.
+        </p>
+        <ul>
+          <li>
+            What we record: page paths, the referring site’s domain, campaign tags in links, device
+            type, and random browser and visit references kept in your browser’s storage. No
+            cookies, names, email addresses, form answers, IP addresses or browser details.
+          </li>
+          <li>
+            If you then send one of our forms, it records where that visit came from, without the
+            references.
+          </li>
+          <li>
+            How long: page views 90 days, visits 13 months after your last visit. The browser
+            reference expires 6 months after your last visit.
+          </li>
+          <li>
+            Changing your mind: choose Privacy choices at the foot of any page. Declining stops
+            collection and clears the references from your browser.{' '}
+            <Todo>legal basis, and how visitors ask for past visits to be deleted: to decide</Todo>
+          </li>
+        </ul>
+      </>
     ),
   },
   {

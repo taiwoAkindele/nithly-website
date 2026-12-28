@@ -1,6 +1,6 @@
 # Nithly website
 
-The public site uses React 19, strict TypeScript and Vite. React renders each page at build time. The browser loads a small navigation and motion script, with a separate module on the two enquiry pages. The website has no analytics or tracking cookies. Current legal documents are **drafts for staging**. See the [release checklist](evidence/RELEASE.md) before publishing.
+The public site uses React 19, strict TypeScript and Vite. React renders each page at build time. The browser loads a small navigation and motion script, with a separate module on the two enquiry pages. Analytics is Nithly Analytics, installed the way any business installs it: the tracking code from the website's Analytics panel, our own consent banner, and the visit reference sent with the forms. It sets no cookies and collects nothing until a visitor accepts. Current legal documents are **drafts for staging**. See the [release checklist](evidence/RELEASE.md) before publishing.
 
 ## Local development
 
@@ -34,6 +34,7 @@ Use the variable names in [.env.example](.env.example). Set public variables per
 | VITE_DASHBOARD_ORIGIN | Dashboard origin for /sign-in and /sign-up. Local default https://app.staging.nithly.com. |
 | VITE_SIGNUP_ENABLED | Set true only after verifying self-service signup. Defaults to Book a demo. |
 | VITE_INDEX_PUBLIC | Defaults to false. Indexing requires approved content, a production build and matching host headers. |
+| VITE_NITHLY_TRACKING_CODE | Optional. This deployment's tracking code, pasted unchanged from its website's Analytics panel in Nithly. Empty means no analytics and no consent banner. Use the code from the same environment as the form keys: the test tracking code with Test keys. The build refuses a code whose host isn't NITHLY_FORMS_API_ORIGIN, or that vercel.json's security policy doesn't allow. |
 | NITHLY_INTAKE | Empty disables intake. Use test for a protected synthetic preview and live only after release approval. |
 | NITHLY_TEST_PREVIEW | Set true only on the protected Vercel preview for synthetic testing with Test keys. |
 | NITHLY_FORMS_API_ORIGIN | Exact HTTPS public Forms origin from the published guides. Staging uses https://forms.staging.nithly.com. |
@@ -76,3 +77,12 @@ With the local website preview running on port 4193, run `pnpm test:native` from
 Versioned agreements stay at their original addresses under `/legal/`. For each approved revision, add a new document component and update `src/legal/documents.ts`, the aliases in `vercel.json` and the matching agreement URLs in the server’s approved environment. Preserve earlier versions. Review the website enquiry notice separately from the account privacy policy. Keep `src/forms/approval.ts` in draft mode until the reviewed website notices and terms are in place. Test mode can run independently on a protected preview.
 
 The current deployment configuration keeps all pages out of search results. Verify preview access protection independently of robots directives. For an authorised release, review the host header policy and canonical origins together. The prerender script rejects public indexing if the host still sends a global noindex header. The complete release and rollback steps are in the [acceptance checklist](evidence/RELEASE.md).
+
+## Analytics
+
+Nithly's website integrates analytics through the same public mechanisms as any customer ([analytics API](../nithly-server/docs/api/analytics.md)):
+
+1. **Tracking code:** each deployment's own website in Nithly gives its code under Website → Analytics. Set it once per Vercel environment as `VITE_NITHLY_TRACKING_CODE`. Staging and production are separate websites with separate tracking IDs, so no code is swapped at release.
+2. **Consent:** our own banner (`src/consent.ts`) tells the tracker the visitor's choice with `nithly('consent', …)` on every page, and again from Privacy choices in the footer. The choice is kept in `localStorage['nithly-site:analytics']` as a preference. Global Privacy Control counts as a refusal.
+3. **Forms:** when a form is sent, the page reads `nithly('session')` without waiting and sends it as `attribution.session`. The server function forwards only a well-formed reference to the Forms API and drops anything else. Forms work the same without analytics, consent or the tracker.
+4. **Security policy:** `vercel.json` allows the two Nithly forms hosts in `script-src` and `connect-src`, and nothing else.

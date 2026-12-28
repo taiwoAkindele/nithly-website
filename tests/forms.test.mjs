@@ -199,6 +199,63 @@ test('separate routing, published IDs, no dashboard credentials, and same-key re
   }
 });
 
+test('an optional visit reference is forwarded as attribution; anything else is dropped, never refused', async () => {
+  const session = 'A1b2C3d4E5f6G7h8I9j0_-';
+  const forwarded = async (attribution) => {
+    let sent;
+    const response = await submit(
+      request(
+        'contact',
+        contact,
+        {},
+        JSON.stringify({
+          answers: contact,
+          fax: '',
+          ...(attribution !== undefined && { attribution }),
+        }),
+      ),
+      config,
+      'contact',
+      async (_url, init) => {
+        sent = JSON.parse(init.body);
+        return Response.json({ received: true, id: randomUUID() }, { status: 201 });
+      },
+    );
+    assert.equal(response.status, 200);
+    return sent;
+  };
+  assert.deepEqual((await forwarded({ session })).attribution, { session });
+  for (const dropped of [
+    undefined,
+    null,
+    'text',
+    { session: 5 },
+    { session: 'short' },
+    { session: session + 'x' },
+    { session, extra: true },
+    { context: { utm: { source: 'test' } } },
+  ]) {
+    const sent = await forwarded(dropped);
+    assert.equal(sent.attribution, undefined, JSON.stringify(dropped));
+    assert.deepEqual(Object.keys(sent), ['answers']);
+  }
+  // Other keys are still refused.
+  const other = request(
+    'contact',
+    contact,
+    {},
+    JSON.stringify({ answers: contact, fax: '', x: 1 }),
+  );
+  assert.equal((await submit(other, config, 'contact', () => assert.fail())).status, 400);
+  const missing = request(
+    'contact',
+    contact,
+    {},
+    JSON.stringify({ fax: '', attribution: { session } }),
+  );
+  assert.equal((await submit(missing, config, 'contact', () => assert.fail())).status, 400);
+});
+
 test('only a valid stored or replayed receipt succeeds, and errors are redacted', async () => {
   for (const [status, body, expected] of [
     [201, { received: true }, 502],

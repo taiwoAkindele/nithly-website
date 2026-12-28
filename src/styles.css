@@ -785,6 +785,77 @@ textarea:disabled {
   background: var(--draft-background);
   color: var(--draft-foreground);
 }
+/*
+ * A fixed panel at the foot of the screen, so revealing it moves nothing on the page. It sits
+ * below the header (and its open menu), and `consent.ts` reserves its height at the end of the
+ * page and in focus scrolling, so it never hides the footer or a focused element.
+ */
+html {
+  scroll-padding-bottom: var(--consent-space, 0px);
+}
+body {
+  padding-bottom: var(--consent-space, 0px);
+}
+.consent {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 4;
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--nithly-ivory);
+  border-top: 1px solid var(--divider);
+}
+.consent[hidden] {
+  display: none;
+}
+.consent-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  padding-block: 1.25rem;
+}
+.consent-text {
+  max-width: var(--measure);
+}
+.consent h2 {
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+}
+.consent p {
+  margin-top: 0.5rem;
+  font-size: 0.94rem;
+}
+.consent a {
+  color: var(--link);
+}
+.consent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.consent-actions [hidden] {
+  display: none;
+}
+.site-footer .footer-button {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nithly-periwinkle);
+  font: inherit;
+  cursor: pointer;
+}
+.site-footer .footer-button[hidden] {
+  display: none;
+}
+.site-footer .footer-button:hover {
+  text-decoration: underline;
+}
 .todo {
   background: var(--draft-background);
   color: var(--draft-foreground);

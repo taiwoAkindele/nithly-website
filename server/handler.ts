@@ -120,6 +120,18 @@ export const readConfig = (env: Environment) => {
   }
 };
 
+/**
+ * The optional analytics visit reference from the page, forwarded as `attribution.session`. Anything
+ * else is dropped: attribution never stops a submission.
+ */
+const visitSession = (attribution: unknown) =>
+  isRecord(attribution) &&
+  Object.keys(attribution).length === 1 &&
+  typeof attribution.session === 'string' &&
+  /^[A-Za-z0-9_-]{22}$/u.test(attribution.session)
+    ? attribution.session
+    : null;
+
 const respond = (status: number, body: object = {}) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
@@ -164,7 +176,13 @@ export const submit = async (
   if (!key || !uuid.test(key)) return respond(422);
   const input = await readBody(request).catch(() => undefined);
   if (input === null) return respond(413);
-  if (!isRecord(input) || input.fax !== '' || Object.keys(input).length !== 2) return respond(400);
+  if (
+    !isRecord(input) ||
+    input.fax !== '' ||
+    !Object.hasOwn(input, 'answers') ||
+    !Object.keys(input).every((name) => ['answers', 'fax', 'attribution'].includes(name))
+  )
+    return respond(400);
   const checked = checkFields(kind, input.answers);
   if (!checked) return respond(400);
   if (Object.keys(checked.errors).length) return respond(422, { fields: checked.errors });
@@ -175,6 +193,7 @@ export const submit = async (
       name === 'topic' ? form.options[value] : value,
     ]),
   );
+  const session = visitSession(input.attribution);
   const started = Date.now();
   let status = 502;
   try {
@@ -190,7 +209,7 @@ export const submit = async (
         redirect: 'error',
         credentials: 'omit',
         signal: AbortSignal.timeout(10000),
-        body: JSON.stringify({ answers }),
+        body: JSON.stringify({ answers, ...(session && { attribution: { session } }) }),
       },
     );
     status = result.status;

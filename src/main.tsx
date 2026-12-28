@@ -44,6 +44,9 @@ if (header && menu && products && nav) {
   header.classList.add('enhanced');
 }
 
+const consent = document.querySelector<HTMLElement>('[data-consent]');
+if (consent) void import('./consent').then(({ connectConsent }) => connectConsent(consent));
+
 const form = document.querySelector<HTMLFormElement>('form[data-kind]');
 if (form) void import('./forms/client').then(({ connectForm }) => connectForm(form));
 

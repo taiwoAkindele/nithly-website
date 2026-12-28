@@ -1,4 +1,5 @@
 import { draft } from './forms/approval';
+import { readTrackingCode } from './tracking-code';
 export { draft };
 
 const origin = (name: string, value: string | undefined, fallback: string) => {
@@ -26,6 +27,7 @@ export const dashboardOrigin = origin(
   'https://app.staging.nithly.com',
 );
 export const signup = import.meta.env.VITE_SIGNUP_ENABLED === 'true';
+export const analytics = readTrackingCode(import.meta.env.VITE_NITHLY_TRACKING_CODE);
 export const indexable =
   !draft &&
   import.meta.env.VITE_INDEX_PUBLIC === 'true' &&

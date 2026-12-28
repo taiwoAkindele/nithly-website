@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { App, pageFor, paths, redirects } from './app';
-import { indexable, products, siteOrigin } from './site';
+import { analytics, indexable, products, siteOrigin } from './site';
 
-export { paths, redirects, indexable, siteOrigin };
+export { paths, redirects, indexable, siteOrigin, analytics };
 
 const metadata = (path: string) => {
   const { title, description } = pageFor(path);
@@ -76,6 +76,6 @@ const metadata = (path: string) => {
 export const render = (template: string, path: string) => {
   const content = renderToStaticMarkup(<App path={path} />);
   return template
-    .replace('<!--metadata-->', () => metadata(path))
+    .replace('<!--metadata-->', () => metadata(path) + (analytics?.snippet ?? ''))
     .replace('<!--content-->', () => content);
 };

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync, existsSync } from 'node:fs';
-import { paths, redirects, siteOrigin, indexable } from '../.render/render.js';
+import { paths, redirects, siteOrigin, indexable, analytics } from '../.render/render.js';
+import { readTrackingCode } from '../src/tracking-code.ts';
 
 const page = (path) =>
   readFileSync('dist' + path + (path.endsWith('/') ? 'index.html' : '.html'), 'utf8');
@@ -50,5 +51,68 @@ test('native forms have distinct routes and no embedded or private assets', () =
     );
     assert.ok(html.includes('method="post"'));
     assert.ok(html.includes('id="receipt" role="status" hidden'));
+  }
+});
+
+const policy = () =>
+  Object.fromEntries(
+    JSON.parse(readFileSync('vercel.json', 'utf8'))
+      .headers[0].headers.find(({ key }) => key === 'Content-Security-Policy')
+      .value.split(';')
+      .map((directive) => directive.trim().split(/\s+/))
+      .map(([name, ...sources]) => [name, sources]),
+  );
+
+test('the tracking code is the dashboard’s, unchanged, or nothing', () => {
+  const id = '3f2b8c1e-5d4a-4b6f-9e8d-7c6b5a4f3e2d';
+  const code = (origin) =>
+    '<script async src="' +
+    origin +
+    '/assets/analytics/v1.js" data-tracking-id="' +
+    id +
+    '"></script>';
+  assert.equal(readTrackingCode(''), null);
+  assert.equal(readTrackingCode(undefined), null);
+  assert.deepEqual(readTrackingCode(code('https://forms.staging.nithly.com')), {
+    snippet: code('https://forms.staging.nithly.com'),
+    origin: 'https://forms.staging.nithly.com',
+    trackingId: id,
+  });
+  assert.equal(
+    readTrackingCode(code('http://forms.localhost:3001')).origin,
+    'http://forms.localhost:3001',
+  );
+  for (const altered of [
+    code('http://forms.example.test'),
+    code('https://forms.example.test/x'),
+    code('https://x"><script>alert(1)</script><x a="'),
+    code('https://forms.example.test').replace('async ', ''),
+    code('https://forms.example.test').replace('></script>', ' onload="x()"></script>'),
+    '<script>nithly("init","' + id + '")</script>',
+  ])
+    assert.throws(() => readTrackingCode(altered), /tracking code/);
+});
+
+test('the security policy allows exactly the Nithly forms hosts for the tracker', () => {
+  const { 'script-src': scripts, 'connect-src': connect } = policy();
+  const hosts = ['https://forms.staging.nithly.com', 'https://forms.nithly.com'];
+  assert.deepEqual(scripts, ["'self'", ...hosts]);
+  assert.deepEqual(connect, ["'self'", ...hosts]);
+  if (analytics) assert.ok(hosts.includes(analytics.origin));
+});
+
+test('with a tracking code, every page has it once, the banner and Privacy choices; without, none', () => {
+  for (const path of [...paths, '/404']) {
+    const html = page(path);
+    const snippets = html.split('/assets/analytics/v1.js').length - 1;
+    if (!analytics) {
+      assert.equal(snippets, 0, path);
+      assert.ok(!html.includes('data-consent'), path);
+      continue;
+    }
+    assert.equal(snippets, 1, path);
+    assert.ok(html.includes(analytics.snippet), path);
+    assert.match(html, /<section class="consent"[^>]*data-consent[^>]*hidden/, path);
+    assert.ok(html.includes('Privacy choices'), path);
   }
 });

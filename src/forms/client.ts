@@ -1,3 +1,4 @@
+import { visitReference } from '../tracking';
 import { checkFields, fields, isRecord } from './fields';
 
 export const connectForm = async (form: HTMLFormElement) => {
@@ -40,7 +41,7 @@ export const connectForm = async (form: HTMLFormElement) => {
     if (!summary.hidden) summary.focus();
   };
 
-  let operation: { key: string; body: string; started: number } | undefined;
+  let operation: { key: string; fingerprint: string; body: string; started: number } | undefined;
   let pending = false;
   let testing = false;
   const label = button.querySelector('span');
@@ -56,20 +57,32 @@ export const connectForm = async (form: HTMLFormElement) => {
     if (!checked) return;
     displayErrors(checked.errors);
     if (!summary.hidden) return;
-    const body = JSON.stringify({ answers: checked.values, fax });
+    const fingerprint = JSON.stringify({ answers: checked.values, fax });
     if (operation && Date.now() - operation.started >= retryWindow) {
       status.textContent =
         'The retry period has ended. Please check with our team before sending another request.';
       status.focus();
       return;
     }
-    if (operation && operation.body !== body) {
+    if (operation && operation.fingerprint !== fingerprint) {
       status.textContent =
         'An earlier request may have been received. Restore the original answers to retry within seven days.';
       status.focus();
       return;
     }
-    operation ??= { key: crypto.randomUUID(), body, started: Date.now() };
+    // The visit reference is read once, so a retry sends exactly the same request.
+    const session = operation ? null : visitReference();
+    const current = operation ?? {
+      key: crypto.randomUUID(),
+      fingerprint,
+      body: JSON.stringify({
+        answers: checked.values,
+        fax,
+        ...(session && { attribution: { session } }),
+      }),
+      started: Date.now(),
+    };
+    operation = current;
     pending = true;
     fieldset.disabled = true;
     status.textContent = kind === 'contact' ? 'Sending…' : 'Requesting demo…';
@@ -79,9 +92,9 @@ export const connectForm = async (form: HTMLFormElement) => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': operation.key,
+          'Idempotency-Key': current.key,
         },
-        body,
+        body: current.body,
       });
       const payload: unknown = await result.json();
       if (!isRecord(payload)) throw new Error();
