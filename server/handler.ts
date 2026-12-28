@@ -251,10 +251,12 @@ export const submit = async (
 export const handleForm = async (request: Request, env: Environment, send = fetch) => {
   const url = new URL(request.url);
   const kind = url.pathname.split('/')[3];
+  // Vercel can forward the [kind] route parameter in the query string.
+  const validQuery = !url.search || url.search === '?kind=' + kind;
   if (
     (kind !== 'contact' && kind !== 'book-a-demo') ||
     url.pathname !== '/api/forms/' + kind ||
-    url.search
+    !validQuery
   )
     return respond(404);
   if (request.method !== 'POST' && request.method !== 'GET') return respond(405);

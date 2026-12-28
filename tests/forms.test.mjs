@@ -74,6 +74,29 @@ const request = (kind, answers, headers = {}, body = JSON.stringify({ answers, f
     body,
   });
 
+test('only a single route parameter matching the form path is accepted', async () => {
+  for (const kind of ['contact', 'book-a-demo']) {
+    const path = site + '/api/forms/' + kind;
+    const query = '?kind=' + kind;
+    const response = await handleForm(new Request(path + query), env);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ready: true, test: true });
+
+    const post = new Request(path + query, { method: 'POST' });
+    assert.equal((await handleForm(post, { ...env, NITHLY_INTAKE: '' })).status, 503);
+
+    const other = kind === 'contact' ? 'book-a-demo' : 'contact';
+    for (const invalid of [
+      '?kind=' + other,
+      query + '&kind=' + kind,
+      query + '&extra=1',
+      '?extra=1',
+    ]) {
+      assert.equal((await handleForm(new Request(path + invalid), env)).status, 404);
+    }
+  }
+});
+
 test('unknown routes, disabled intake and absent or mismatched configuration fail closed', async () => {
   assert.equal((await handleForm(request('other', contact), env)).status, 404);
   assert.equal(
