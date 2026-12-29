@@ -34,7 +34,7 @@ Use the variable names in [.env.example](.env.example). Set public variables per
 | VITE_DASHBOARD_ORIGIN | Dashboard origin for /sign-in and /sign-up. Local default https://app.staging.nithly.com. |
 | VITE_SIGNUP_ENABLED | Set true only after verifying self-service signup. Defaults to Book a demo. |
 | VITE_INDEX_PUBLIC | Defaults to false. Indexing requires approved content, a production build and matching host headers. |
-| VITE_NITHLY_TRACKING_CODE | Optional. Paste the production tracking code from this deployment's website under Analytics. Use the test code for legacy Test keys. Leave empty to disable analytics and the consent banner. The host must match NITHLY_FORMS_API_ORIGIN and the security policy in vercel.json. |
+| VITE_NITHLY_TRACKING_CODE | Optional. Paste the tracking code from this deployment's website under Analytics. Leave empty to disable analytics and the consent banner. The host must match NITHLY_FORMS_API_ORIGIN and the security policy in vercel.json. |
 | NITHLY_FORMS_API_ORIGIN | Exact HTTPS public Forms origin from the published guides. Staging uses https://forms.staging.nithly.com. |
 | NITHLY_LIVE_SITE_ORIGIN, NITHLY_LIVE_FORMS_ORIGIN | Approved production origin pair. Used to reject cross-environment configuration. |
 | NITHLY_RATE_LIMIT_READY | Set true only after applying distributed rate limits to both POST routes at the host. The application also checks a honeypot, the origin and the request size. |

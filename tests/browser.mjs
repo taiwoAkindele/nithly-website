@@ -107,7 +107,7 @@ const exerciseForm = async (page, path) => {
   const posts = [];
   await page.route('**/api/forms' + path, async (route) => {
     if (route.request().method() === 'GET') {
-      return route.fulfill({ json: { ready: true, test: false, staging: true } });
+      return route.fulfill({ json: { ready: true, staging: true } });
     }
     posts.push(route.request().headers()['idempotency-key']);
     await new Promise((resolve) => setTimeout(resolve, 150));

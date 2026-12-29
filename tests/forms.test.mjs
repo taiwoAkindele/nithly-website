@@ -47,17 +47,17 @@ test('one website key enables both forms on the approved staging pair', async ()
         VERCEL_ENV,
       });
       assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { ready: true, test: false, staging: true });
+      assert.deepEqual(await response.json(), { ready: true, staging: true });
     }
   }
 });
 
-test('legacy Test keys keep their test-only behavior', async () => {
+test('a key from the former test mode makes the forms unavailable', async () => {
   const response = await handleForm(new Request(site + '/api/forms/contact'), {
     ...env,
     NITHLY_WEBSITE_API_KEY: 'nk_test_' + 'c'.repeat(43),
   });
-  assert.deepEqual(await response.json(), { ready: true, test: true });
+  assert.deepEqual(await response.json(), { ready: false });
 });
 
 test('the draft site rejects full submissions on production origins', async () => {
@@ -71,7 +71,7 @@ test('the draft site rejects full submissions on production origins', async () =
   };
   const url = production.VITE_SITE_ORIGIN + '/api/forms/book-a-demo';
   const response = await handleForm(new Request(url), production);
-  assert.deepEqual(await response.json(), { ready: false, test: false });
+  assert.deepEqual(await response.json(), { ready: false });
   assert.equal((await handleForm(new Request(url, { method: 'POST' }), production)).status, 503);
 });
 
@@ -108,7 +108,7 @@ test('only a single route parameter matching the form path is accepted', async (
     const query = '?kind=' + kind;
     const response = await handleForm(new Request(path + query), env);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ready: true, test: false, staging: true });
+    assert.deepEqual(await response.json(), { ready: true, staging: true });
 
     const post = new Request(path + query, { method: 'POST' });
     assert.equal((await handleForm(post, { ...env, NITHLY_WEBSITE_API_KEY: '' })).status, 503);
@@ -194,7 +194,7 @@ test('availability diagnostics identify failed checks without exposing configura
     warnings.mock.resetCalls();
     const response = await handleForm(new Request(url), { ...env, ...override });
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ready: false, test: false });
+    assert.deepEqual(await response.json(), { ready: false });
     assert.equal(warnings.mock.callCount(), 1);
     assert.deepEqual(warnings.mock.calls[0].arguments, [
       JSON.stringify({ event: 'form_unavailable', form: 'book-a-demo', issues }),
@@ -203,7 +203,7 @@ test('availability diagnostics identify failed checks without exposing configura
 
   warnings.mock.resetCalls();
   const other = await handleForm(new Request(forms + '/api/forms/contact'), env);
-  assert.deepEqual(await other.json(), { ready: false, test: false });
+  assert.deepEqual(await other.json(), { ready: false });
   assert.deepEqual(warnings.mock.calls[0].arguments, [
     JSON.stringify({
       event: 'form_unavailable',

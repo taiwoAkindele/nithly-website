@@ -43,7 +43,6 @@ export const connectForm = async (form: HTMLFormElement) => {
 
   let operation: { key: string; fingerprint: string; body: string; started: number } | undefined;
   let pending = false;
-  let testing = false;
   const label = button.querySelector('span');
   if (!label) return;
   const initial = label.textContent;
@@ -102,10 +101,6 @@ export const connectForm = async (form: HTMLFormElement) => {
         operation = undefined;
         form.reset();
         form.hidden = true;
-        if (testing) {
-          const note = receipt.querySelector('p');
-          if (note) note.textContent = 'This response was saved in Test. No team email was sent.';
-        }
         receipt.hidden = false;
         receipt.focus({ preventScroll: true });
         receipt.scrollIntoView({ block: 'nearest' });
@@ -138,13 +133,6 @@ export const connectForm = async (form: HTMLFormElement) => {
     const response = await request({ method: 'GET' });
     const info: unknown = await response.json();
     if (response.ok && isRecord(info) && info.ready === true) {
-      testing = info.test === true;
-      if (testing) {
-        const notice = document.createElement('p');
-        notice.className = 'draft-banner';
-        notice.textContent = 'Test mode. Use synthetic details only. No team email will be sent.';
-        form.prepend(notice);
-      }
       fieldset.disabled = false;
       button.disabled = false;
       status.textContent = '';

@@ -19,7 +19,6 @@ export const readConfig = (env: Environment, issues: string[] = []) => {
   const siteUrl = httpsOrigin(site);
   const formsUrl = httpsOrigin(origin);
   const key = env.NITHLY_WEBSITE_API_KEY;
-  const legacyTest = !!key && /^nk_test_[A-Za-z0-9_-]{43}$/u.test(key);
   const legacyLive = !!key && /^nk_live_[A-Za-z0-9_-]{43}$/u.test(key);
   const websiteKey = !!key && /^nk_[A-Za-z0-9_-]{43}$/u.test(key);
   const local =
@@ -42,7 +41,7 @@ export const readConfig = (env: Environment, issues: string[] = []) => {
   const stagingPair =
     siteUrl?.hostname.startsWith('staging.') && formsUrl?.host === 'forms.' + siteUrl.host;
   const staging = websiteKey && (local || stagingPair === true);
-  if (staging || legacyTest) {
+  if (staging) {
     if (productionSite) issues.push('site_origin_mode_mismatch');
     if (productionForms) issues.push('forms_origin_mode_mismatch');
   } else if ((websiteKey || legacyLive) && siteUrl && formsUrl) {
@@ -55,14 +54,14 @@ export const readConfig = (env: Environment, issues: string[] = []) => {
   const contact = env.NITHLY_CONTACT_FORM_ID;
   const demo = env.NITHLY_DEMO_FORM_ID;
   if (!key) issues.push('missing_website_key');
-  else if (!websiteKey && !legacyTest && !legacyLive) issues.push('invalid_website_key');
+  else if (!websiteKey && !legacyLive) issues.push('invalid_website_key');
   if (!contact) issues.push('contact:missing_form_id');
   else if (!identifier.test(contact)) issues.push('contact:invalid_form_id');
   if (!demo) issues.push('book-a-demo:missing_form_id');
   else if (!identifier.test(demo)) issues.push('book-a-demo:invalid_form_id');
   if (contact && contact === demo) issues.push('duplicate_form_id');
   if (issues.length || !site || !origin || !key || !contact || !demo) return null;
-  return { site, origin, test: legacyTest, staging, key, forms: { contact, 'book-a-demo': demo } };
+  return { site, origin, staging, key, forms: { contact, 'book-a-demo': demo } };
 };
 
 /**
@@ -215,7 +214,6 @@ export const handleForm = async (request: Request, env: Environment, send = fetc
       console.warn(JSON.stringify({ event: 'form_unavailable', form: kind, issues }));
     return respond(200, {
       ready,
-      test: config?.test === true,
       ...(ready && config?.staging && { staging: true }),
     });
   }

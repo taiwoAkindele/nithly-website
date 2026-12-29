@@ -61,7 +61,7 @@ export const Docs = () => (
       <p>
         In Share → Use your own server, copy the endpoint and published field keys. A workspace
         owner can create a key in Website → API keys. Store it in your server’s secret
-        configuration. Use a Test key for development. Live keys require a verified domain.
+        configuration. The website’s domain must be verified before responses are accepted.
       </p>
       <p>
         Send a JSON POST to the displayed endpoint with a Bearer key and a unique Idempotency-Key.
