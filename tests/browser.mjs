@@ -106,7 +106,9 @@ const exerciseForm = async (page, path) => {
   // The browser harness intercepts readiness and failures locally. It never returns success.
   const posts = [];
   await page.route('**/api/forms' + path, async (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { ready: true } });
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { ready: true, test: false, staging: true } });
+    }
     posts.push(route.request().headers()['idempotency-key']);
     await new Promise((resolve) => setTimeout(resolve, 150));
     await route.fulfill({ status: 502, json: {} });
@@ -114,6 +116,7 @@ const exerciseForm = async (page, path) => {
   await page.goto(site + path);
   const button = page.locator('form button');
   await page.waitForFunction(() => !document.querySelector('form button').disabled);
+  assert.equal(await page.locator('form .draft-banner').count(), 0);
   await button.click();
   assert.ok(await page.locator('#errors').evaluate((el) => el.matches(':focus')));
   await page.locator('#name').fill('Adé Test');

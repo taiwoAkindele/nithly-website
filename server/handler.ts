@@ -5,48 +5,64 @@ type Environment = Record<string, string | undefined>;
 
 const identifier = /^[a-zA-Z0-9_-]{22}$/u;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu;
-const httpsOrigin = (value: string | undefined) =>
-  value && URL.canParse(value) && new URL(value).origin === value && value.startsWith('https://');
+const httpsOrigin = (value: string | undefined) => {
+  if (!value || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  return url.protocol === 'https:' && url.origin === value ? url : null;
+};
 
 const submissionKey = (label: string) => label.trim().toLowerCase().replace(/\s+/gu, '_');
 
 export const readConfig = (env: Environment, issues: string[] = []) => {
   const site = env.VITE_SITE_ORIGIN;
   const origin = env.NITHLY_FORMS_API_ORIGIN;
+  const siteUrl = httpsOrigin(site);
+  const formsUrl = httpsOrigin(origin);
   const key = env.NITHLY_WEBSITE_API_KEY;
-  const live = key?.startsWith('nk_live_') === true;
+  const legacyTest = !!key && /^nk_test_[A-Za-z0-9_-]{43}$/u.test(key);
+  const legacyLive = !!key && /^nk_live_[A-Za-z0-9_-]{43}$/u.test(key);
+  const websiteKey = !!key && /^nk_[A-Za-z0-9_-]{43}$/u.test(key);
   const local =
     !env.VERCEL_ENV &&
-    !live &&
+    !legacyLive &&
     Boolean(site && /^http:\/\/127\.0\.0\.1:\d+$/u.test(site)) &&
     Boolean(origin && /^http:\/\/forms\.localhost:\d+$/u.test(origin));
   if (!site) issues.push('missing_site_origin');
-  else if (!local && !httpsOrigin(site)) issues.push('invalid_site_origin');
+  else if (!local && !siteUrl) issues.push('invalid_site_origin');
   if (!origin) issues.push('missing_forms_origin');
-  else if (!local && !httpsOrigin(origin)) issues.push('invalid_forms_origin');
+  else if (!local && !formsUrl) issues.push('invalid_forms_origin');
   if (origin && (origin === site || origin === env.VITE_DASHBOARD_ORIGIN))
     issues.push('forms_origin_conflict');
   if (!local && env.NITHLY_RATE_LIMIT_READY !== 'true') issues.push('rate_limit_not_ready');
   if (!local && env.VERCEL_ENV !== 'preview' && env.VERCEL_ENV !== 'production')
     issues.push('unsupported_deployment');
-  if (live && draft) issues.push('live_blocked_in_draft');
-  if (live && env.VERCEL_ENV !== 'production') issues.push('live_requires_production');
-  if (site && (site === env.NITHLY_LIVE_SITE_ORIGIN) !== live)
-    issues.push('site_origin_mode_mismatch');
-  if (origin && (origin === env.NITHLY_LIVE_FORMS_ORIGIN) !== live)
-    issues.push('forms_origin_mode_mismatch');
+  const productionSite = site && site === env.NITHLY_LIVE_SITE_ORIGIN;
+  const productionForms = origin && origin === env.NITHLY_LIVE_FORMS_ORIGIN;
+  // Validate the configured pair. Requests always use the configured Forms origin.
+  const stagingPair =
+    siteUrl?.hostname.startsWith('staging.') && formsUrl?.host === 'forms.' + siteUrl.host;
+  const staging = websiteKey && (local || stagingPair === true);
+  if (staging || legacyTest) {
+    if (productionSite) issues.push('site_origin_mode_mismatch');
+    if (productionForms) issues.push('forms_origin_mode_mismatch');
+  } else if ((websiteKey || legacyLive) && siteUrl && formsUrl) {
+    if (draft) issues.push('live_blocked_in_draft');
+    if (env.VERCEL_ENV !== 'production') issues.push('live_requires_production');
+    if (site && !productionSite) issues.push('site_origin_mode_mismatch');
+    if (origin && !productionForms) issues.push('forms_origin_mode_mismatch');
+  }
 
   const contact = env.NITHLY_CONTACT_FORM_ID;
   const demo = env.NITHLY_DEMO_FORM_ID;
   if (!key) issues.push('missing_website_key');
-  else if (!/^nk_(live|test)_[A-Za-z0-9_-]{43}$/u.test(key)) issues.push('invalid_website_key');
+  else if (!websiteKey && !legacyTest && !legacyLive) issues.push('invalid_website_key');
   if (!contact) issues.push('contact:missing_form_id');
   else if (!identifier.test(contact)) issues.push('contact:invalid_form_id');
   if (!demo) issues.push('book-a-demo:missing_form_id');
   else if (!identifier.test(demo)) issues.push('book-a-demo:invalid_form_id');
   if (contact && contact === demo) issues.push('duplicate_form_id');
   if (issues.length || !site || !origin || !key || !contact || !demo) return null;
-  return { site, origin, test: !live, key, forms: { contact, 'book-a-demo': demo } };
+  return { site, origin, test: legacyTest, staging, key, forms: { contact, 'book-a-demo': demo } };
 };
 
 /**
@@ -197,7 +213,11 @@ export const handleForm = async (request: Request, env: Environment, send = fetc
     if (config && !ready) issues.push('request_origin_mismatch');
     if (issues.length)
       console.warn(JSON.stringify({ event: 'form_unavailable', form: kind, issues }));
-    return respond(200, { ready, test: config?.test === true });
+    return respond(200, {
+      ready,
+      test: config?.test === true,
+      ...(ready && config?.staging && { staging: true }),
+    });
   }
   if (!config || url.origin !== config.site) return respond(503, { ready: false });
   return submit(request, config, kind, send);

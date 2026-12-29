@@ -34,16 +34,16 @@ Use the variable names in [.env.example](.env.example). Set public variables per
 | VITE_DASHBOARD_ORIGIN | Dashboard origin for /sign-in and /sign-up. Local default https://app.staging.nithly.com. |
 | VITE_SIGNUP_ENABLED | Set true only after verifying self-service signup. Defaults to Book a demo. |
 | VITE_INDEX_PUBLIC | Defaults to false. Indexing requires approved content, a production build and matching host headers. |
-| VITE_NITHLY_TRACKING_CODE | Optional. This deployment's tracking code, pasted unchanged from its website's Analytics panel in Nithly. Empty means no analytics and no consent banner. Use the code from the same environment as the form keys: the test tracking code with Test keys. The build refuses a code whose host isn't NITHLY_FORMS_API_ORIGIN, or that vercel.json's security policy doesn't allow. |
+| VITE_NITHLY_TRACKING_CODE | Optional. Paste the production tracking code from this deployment's website under Analytics. Use the test code for legacy Test keys. Leave empty to disable analytics and the consent banner. The host must match NITHLY_FORMS_API_ORIGIN and the security policy in vercel.json. |
 | NITHLY_FORMS_API_ORIGIN | Exact HTTPS public Forms origin from the published guides. Staging uses https://forms.staging.nithly.com. |
 | NITHLY_LIVE_SITE_ORIGIN, NITHLY_LIVE_FORMS_ORIGIN | Approved production origin pair. Used to reject cross-environment configuration. |
 | NITHLY_RATE_LIMIT_READY | Set true only after applying distributed rate limits to both POST routes at the host. The application also checks a honeypot, the origin and the request size. |
 | NITHLY_CONTACT_FORM_ID, NITHLY_DEMO_FORM_ID | Distinct public form IDs from the published submission endpoints for Contact and Book a demo. |
-| NITHLY_WEBSITE_API_KEY | One server-only key for the website that owns both forms. Use a Test key for staging and a Live key only after release approval. Withhold the key to disable both forms. |
+| NITHLY_WEBSITE_API_KEY | One server-only key created in the dashboard for the website that owns both forms. Withhold the key to disable both forms. |
 
 ## Connecting the forms
 
-Use Test keys and synthetic data on a protected staging site. Test keys work on Vercel Preview and Production deployments when both the site and Forms API origins differ from their approved production counterparts. Live keys require release approval, a Vercel Production deployment and the approved production origin pair. The website checks the key prefixes for the form status. The Forms API authenticates each key and determines the submission environment.
+Staging uses the same editable forms and submission flow as production. Set `VITE_SITE_ORIGIN` to `https://staging.nithly.com` and `NITHLY_FORMS_API_ORIGIN` to `https://forms.staging.nithly.com`. Use the staging website's key and form IDs. Staging has its own API and database, verified domain, notification recipients and rate limits. Responses appear under Production in the staging dashboard and count towards its reports. Use synthetic details for internal testing. The production site requires release approval, a Vercel Production deployment and the approved production origin pair. Older Test keys retain test-only behavior with no conversions or team email.
 
 In the authorised workspace, create and publish two dedicated forms on the same website. Confirm collection readiness and retention, the designated email question, notification recipients and the published version. The website adapter expects no marketing consent question. In Share → Use your own server, check the exact endpoint, published field keys and option IDs. Check the published text limits in Build with no unpublished edits.
 
@@ -70,7 +70,7 @@ The test uses only the disposable e2e services, with a dedicated project name, i
 docker compose -p nithly-website-check-24 --env-file .env.example --profile e2e -f compose.yaml -f ../nithly-website/tests/compose.yaml up --no-build --pull never --detach --wait api-e2e mongo-e2e mongo-e2e-init mailpit-e2e
 ```
 
-With the local website preview running on port 4193, run `pnpm test:native` from `nithly-website`. It checks the disposable database and seeds only when empty. It publishes fresh synthetic forms, obtains a Test key, runs both pages, drops the first reply after storage, retries and reads the stored responses through an authenticated owner session. A separate local-only notification check uses the isolated server’s production environment and Mailpit. All keys and session data stay in test process memory. The evidence file contains only redacted IDs and outcomes. Stopping the disposable stack clears its in-memory test data.
+With the local website preview running on port 4193, run `pnpm test:native` from `nithly-website`. It checks the disposable database and seeds only when empty. It publishes fresh synthetic forms, creates one website key, runs both pages, drops the first reply after storage and retries. It verifies a single stored response, counted conversion and Mailpit notification for each form. Keys and session data stay in test process memory. The evidence file contains only redacted IDs and outcomes. Stopping the disposable stack clears its in-memory test data.
 
 ## Legal versions and deployment
 

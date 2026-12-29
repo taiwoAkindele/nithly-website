@@ -47,7 +47,7 @@ test('native forms have distinct routes and no embedded or private assets', () =
     assert.ok(html.includes('action="/api/forms' + path + '"'));
     assert.doesNotMatch(
       html,
-      /<iframe|embed\.js|nk_(live|test)_|Authorization|fld_[a-zA-Z0-9_-]{16}/,
+      /<iframe|embed\.js|nk_(?:(?:live|test)_)?[a-zA-Z0-9_-]{43}|Authorization|fld_[a-zA-Z0-9_-]{16}/,
     );
     assert.ok(html.includes('method="post"'));
     assert.ok(html.includes('id="receipt" role="status" hidden'));

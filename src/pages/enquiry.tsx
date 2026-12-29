@@ -87,9 +87,7 @@ export const Enquiry = ({ kind }: { kind: Kind }) => {
               </button>
             </fieldset>
             <p role="status" id="status" tabIndex={-1}>
-              {draft
-                ? 'Submissions are unavailable in this preview.'
-                : 'Checking availability…'}
+              Checking availability…
             </p>
             <noscript>Enable JavaScript to send this form.</noscript>
           </form>

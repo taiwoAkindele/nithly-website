@@ -166,8 +166,6 @@ const createForm = async (kind, org, websiteId) => {
     'Wrong published endpoint',
   );
   return {
-    kind,
-    guide,
     path,
     name,
     formId: published.id,
@@ -212,7 +210,8 @@ const exercise = async (browser, kind, form, workspace) => {
   });
   await page.goto(site + '/' + kind);
   const button = page.locator('form button');
-  await page.getByText('Test mode.', { exact: false }).waitFor({ timeout: 5000 });
+  await page.waitForFunction(() => !document.querySelector('form button').disabled);
+  check((await page.locator('form .draft-banner').count()) === 0, 'Unexpected test banner');
   const values = {
     name: 'Adé Test',
     email: kind + '@example.test',
@@ -241,30 +240,40 @@ const exercise = async (browser, kind, form, workspace) => {
   assert.deepEqual(statuses, [201, 200]);
   check(keys.length === 2 && keys[0] === keys[1] && receipts[0] === receipts[1], 'Replay mismatch');
   check((await context.cookies()).length === 0, 'Unexpected cookies');
-  const list = await call(form.path + '/submissions?environment=development&status=accepted');
+  const list = await call(form.path + '/submissions?environment=production&status=accepted');
   check(
     list.total === 1 && list.items[0].id === receipts[0],
     'Expected just one matching response',
   );
-  const detail = await call(form.path + '/submissions/' + receipts[0]);
+  const detailPath = form.path + '/submissions/' + receipts[0];
+  let detail;
+  for (let i = 0; i < 30; i++) {
+    detail = await call(detailPath);
+    if (detail.notifications[0]?.status === 'sent') break;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
   check(
     detail.formId === form.formId &&
       detail.version === form.version &&
       detail.source === 'api' &&
-      detail.environment === 'development' &&
-      detail.status === 'accepted',
-    'Wrong form or response status',
-  );
-  check(
-    detail.conversion === null && detail.consent === null && detail.notifications.length === 0,
-    'Unexpected test side effects',
+      detail.environment === 'production' &&
+      detail.status === 'accepted' &&
+      detail.conversion?.status === 'counted' &&
+      detail.consent === null &&
+      detail.notifications.length === 1 &&
+      detail.notifications[0].status === 'sent' &&
+      detail.notifications[0].recipient.id === workspace.owner.id,
+    'Expected one counted conversion and one team notification',
   );
   for (const field of fields[kind]) {
     const answer = detail.answers.find((item) => item.label === field.label);
     check(answer.values[0] === values[field.name], 'Incorrect field mapping: ' + field.name);
   }
-  const live = await call(form.path + '/submissions?environment=production&status=accepted');
-  check(live.total === 0, 'Test response reached production');
+  const development = await call(
+    form.path + '/submissions?environment=development&status=accepted',
+  );
+  check(development.total === 0, 'Unexpected development response');
+  await verifyNotification(form, workspace.owner, values);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
     path: 'evidence/screenshots/' + kind + '-test-receipt.png',
@@ -283,7 +292,7 @@ const exercise = async (browser, kind, form, workspace) => {
     source: detail.source,
     environment: detail.environment,
     accepted: list.total,
-    production: live.total,
+    production: list.total,
     verifiedFields: detail.answers.length,
     notifications: detail.notifications.length,
     conversion: detail.conversion,
@@ -292,57 +301,8 @@ const exercise = async (browser, kind, form, workspace) => {
   };
 };
 
-// Exercise the notification worker on the isolated replica set only. The browser
-// intake remains in Test mode and no external mail provider is used.
-const verifyNotification = async (form, key, owner) => {
-  const values = {
-    name: 'Synthetic Test',
-    email: 'sample@example.test',
-    company: 'Local sample',
-    message: 'Private test message',
-    goal: 'Private test goal',
-  };
-  const answers = Object.fromEntries(
-    fields[form.kind]
-      .filter(({ name }) => Object.hasOwn(values, name))
-      .map(({ name, label }) => [
-        form.guide.fields.find((field) => field.label === label).id,
-        values[name],
-      ]),
-  );
-  const init = {
-    method: 'POST',
-    headers: {
-      Authorization: 'Bearer ' + key,
-      'Idempotency-Key': randomUUID(),
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ answers }),
-    signal: AbortSignal.timeout(10000),
-  };
-  const url = formsHost + '/api/v1/public/integrations/forms/' + form.publicId + '/submissions';
-  const result = await send(url, init);
-  check(result.status === 201, 'Local notification intake failed');
-  const { id } = await result.json();
-  const replay = await send(url, init);
-  check(
-    replay.status === 200 && (await replay.json()).id === id,
-    'Local notification replay failed',
-  );
-  const detailPath = form.path + '/submissions/' + id;
-  let detail;
-  for (let i = 0; i < 30; i++) {
-    detail = await call(detailPath);
-    if (detail.notifications[0]?.status === 'sent') break;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-  check(
-    detail.conversion?.status === 'counted' &&
-      detail.notifications.length === 1 &&
-      detail.notifications[0].status === 'sent' &&
-      detail.notifications[0].recipient.id === owner.id,
-    'Wrong local notification result',
-  );
+// Check the email from the same browser submission in the isolated local inbox.
+const verifyNotification = async (form, owner, values) => {
   const mailpit = 'http://127.0.0.1:8026/api/v1';
   const query = encodeURIComponent('to:' + owner.email + ' subject:"' + form.name + '"');
   const inbox = await (await fetch(mailpit + '/search?query=' + query)).json();
@@ -353,15 +313,6 @@ const verifyNotification = async (form, key, owner) => {
       !mail.Text.includes(value) && !mail.HTML.includes(value),
       'An answer appeared in the email',
     );
-  return {
-    form: redact(form.formId),
-    receipt: redact(id),
-    scope: 'local E2E only',
-    conversion: 'counted',
-    notifications: 1,
-    mailpit: 1,
-    answersInEmail: false,
-  };
 };
 
 const run = async () => {
@@ -374,11 +325,12 @@ const run = async () => {
   check(cookie, 'No local session');
   const org = '/organizations/' + orgId;
   const account = await call('/account/profile');
+  check(account.email === workspace.owner.email, 'Unexpected synthetic account');
+  workspace.owner = account;
   const contact = await createForm('contact', org, websiteId);
   const demo = await createForm('book-a-demo', org, websiteId);
   const key = await call(org + '/websites/' + websiteId + '/api-keys', 'POST', {
     name: 'Website test',
-    environment: 'development',
   });
   Object.assign(env, {
     NITHLY_CONTACT_FORM_ID: contact.publicId,
@@ -400,16 +352,15 @@ const run = async () => {
       evidence.push(result);
       console.log(JSON.stringify(result));
     }
-    const notificationKey = await call(org + '/websites/' + websiteId + '/api-keys', 'POST', {
-      name: 'Local Mailpit test',
-      environment: 'production',
-    });
-    const notifications = [];
-    for (const form of [contact, demo]) {
-      const result = await verifyNotification(form, notificationKey.secret, account);
-      notifications.push(result);
-      console.log(JSON.stringify(result));
-    }
+    const notifications = evidence.map(({ form, receipt }) => ({
+      form,
+      receipt,
+      scope: 'local E2E only',
+      conversion: 'counted',
+      notifications: 1,
+      mailpit: 1,
+      answersInEmail: false,
+    }));
     writeFileSync(
       'evidence/native.json',
       JSON.stringify(

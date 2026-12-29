@@ -5,8 +5,8 @@ import { checkFields } from '../src/forms/fields.ts';
 import { handleForm, readConfig, submit } from '../server/handler.ts';
 
 // This harness uses reserved origins, random in-memory identifiers and an injected transport.
-const site = 'https://preview.example.test';
-const forms = 'https://forms.example.test';
+const site = 'https://staging.example.test';
+const forms = 'https://forms.staging.example.test';
 const key = randomUUID();
 const input = { name: 'Adé O’Neil', email: 'ada@example.test', company: 'Design Co' };
 const contact = { ...input, topic: 'Support', message: 'Please help.' };
@@ -24,7 +24,7 @@ const env = {
   NITHLY_RATE_LIMIT_READY: 'true',
   NITHLY_CONTACT_FORM_ID: 'a'.repeat(22),
   NITHLY_DEMO_FORM_ID: 'b'.repeat(22),
-  NITHLY_WEBSITE_API_KEY: 'nk_test_' + 'c'.repeat(43),
+  NITHLY_WEBSITE_API_KEY: 'nk_' + 'c'.repeat(43),
 };
 const config = readConfig(env);
 const request = (kind, answers, headers = {}, body = JSON.stringify({ answers, fax: '' })) =>
@@ -39,7 +39,7 @@ const request = (kind, answers, headers = {}, body = JSON.stringify({ answers, f
     body,
   });
 
-test('Test keys enable both forms on staging under either Vercel deployment label', async () => {
+test('one website key enables both forms on the approved staging pair', async () => {
   for (const VERCEL_ENV of ['preview', 'production']) {
     for (const kind of ['contact', 'book-a-demo']) {
       const response = await handleForm(new Request(site + '/api/forms/' + kind), {
@@ -47,22 +47,59 @@ test('Test keys enable both forms on staging under either Vercel deployment labe
         VERCEL_ENV,
       });
       assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { ready: true, test: true });
+      assert.deepEqual(await response.json(), { ready: true, test: false, staging: true });
     }
   }
 });
 
-test('the draft site rejects Live keys even with the approved production origins', async () => {
+test('legacy Test keys keep their test-only behavior', async () => {
+  const response = await handleForm(new Request(site + '/api/forms/contact'), {
+    ...env,
+    NITHLY_WEBSITE_API_KEY: 'nk_test_' + 'c'.repeat(43),
+  });
+  assert.deepEqual(await response.json(), { ready: true, test: true });
+});
+
+test('the draft site rejects full submissions on production origins', async () => {
   const production = {
     ...env,
     VERCEL_ENV: 'production',
-    NITHLY_LIVE_SITE_ORIGIN: site,
-    NITHLY_LIVE_FORMS_ORIGIN: forms,
-    NITHLY_WEBSITE_API_KEY: 'nk_live_' + 'c'.repeat(43),
+    VITE_SITE_ORIGIN: 'https://example.test',
+    NITHLY_FORMS_API_ORIGIN: 'https://forms.example.test',
+    NITHLY_LIVE_SITE_ORIGIN: 'https://example.test',
+    NITHLY_LIVE_FORMS_ORIGIN: 'https://forms.example.test',
   };
-  const response = await handleForm(new Request(site + '/api/forms/book-a-demo'), production);
+  const url = production.VITE_SITE_ORIGIN + '/api/forms/book-a-demo';
+  const response = await handleForm(new Request(url), production);
   assert.deepEqual(await response.json(), { ready: false, test: false });
-  assert.equal((await handleForm(request('book-a-demo', demo), production)).status, 503);
+  assert.equal((await handleForm(new Request(url, { method: 'POST' }), production)).status, 503);
+});
+
+test('a missing or crossed staging origin blocks both routes before forwarding', async () => {
+  const production = {
+    ...env,
+    VERCEL_ENV: 'production',
+    NITHLY_LIVE_SITE_ORIGIN: 'https://www.example.test',
+    NITHLY_LIVE_FORMS_ORIGIN: 'https://forms.production.example.test',
+  };
+  for (const override of [
+    { VITE_SITE_ORIGIN: undefined },
+    { NITHLY_FORMS_API_ORIGIN: undefined },
+    { NITHLY_FORMS_API_ORIGIN: 'https://forms.example.test' },
+    { NITHLY_FORMS_API_ORIGIN: 'https://forms.staging.example.test:8443' },
+    { NITHLY_FORMS_API_ORIGIN: 'https://forms.staging.other.test' },
+    { VITE_SITE_ORIGIN: production.NITHLY_LIVE_SITE_ORIGIN },
+    { NITHLY_FORMS_API_ORIGIN: production.NITHLY_LIVE_FORMS_ORIGIN },
+  ]) {
+    for (const kind of ['contact', 'book-a-demo']) {
+      const response = await handleForm(
+        request(kind, kind === 'contact' ? contact : demo),
+        { ...production, ...override },
+        () => assert.fail('Unexpected forwarding'),
+      );
+      assert.equal(response.status, 503);
+    }
+  }
 });
 
 test('only a single route parameter matching the form path is accepted', async () => {
@@ -71,7 +108,7 @@ test('only a single route parameter matching the form path is accepted', async (
     const query = '?kind=' + kind;
     const response = await handleForm(new Request(path + query), env);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ready: true, test: true });
+    assert.deepEqual(await response.json(), { ready: true, test: false, staging: true });
 
     const post = new Request(path + query, { method: 'POST' });
     assert.equal((await handleForm(post, { ...env, NITHLY_WEBSITE_API_KEY: '' })).status, 503);
@@ -116,11 +153,20 @@ test('availability diagnostics identify failed checks without exposing configura
   const warnings = t.mock.method(console, 'warn', () => {});
   const url = site + '/api/forms/book-a-demo';
   const cases = [
-    [{ VITE_SITE_ORIGIN: undefined }, ['missing_site_origin']],
+    [
+      { VITE_SITE_ORIGIN: undefined, NITHLY_WEBSITE_API_KEY: '' },
+      ['missing_site_origin', 'missing_website_key'],
+    ],
     [{ VITE_SITE_ORIGIN: site + '/' }, ['invalid_site_origin']],
-    [{ NITHLY_FORMS_API_ORIGIN: '' }, ['missing_forms_origin']],
+    [
+      { NITHLY_FORMS_API_ORIGIN: '', NITHLY_WEBSITE_API_KEY: '' },
+      ['missing_forms_origin', 'missing_website_key'],
+    ],
     [{ NITHLY_FORMS_API_ORIGIN: forms + '/' }, ['invalid_forms_origin']],
-    [{ NITHLY_FORMS_API_ORIGIN: site }, ['forms_origin_conflict']],
+    [
+      { NITHLY_FORMS_API_ORIGIN: site, NITHLY_WEBSITE_API_KEY: '' },
+      ['forms_origin_conflict', 'missing_website_key'],
+    ],
     [{ VITE_DASHBOARD_ORIGIN: forms }, ['forms_origin_conflict']],
     [{ NITHLY_RATE_LIMIT_READY: undefined }, ['rate_limit_not_ready']],
     [{ VERCEL_ENV: undefined }, ['unsupported_deployment']],
@@ -157,7 +203,7 @@ test('availability diagnostics identify failed checks without exposing configura
 
   warnings.mock.resetCalls();
   const other = await handleForm(new Request(forms + '/api/forms/contact'), env);
-  assert.deepEqual(await other.json(), { ready: false, test: true });
+  assert.deepEqual(await other.json(), { ready: false, test: false });
   assert.deepEqual(warnings.mock.calls[0].arguments, [
     JSON.stringify({
       event: 'form_unavailable',
