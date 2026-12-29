@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { fields, topics, checkFields } from '../src/forms/fields.ts';
+import { checkFields } from '../src/forms/fields.ts';
 import { handleForm, readConfig, submit } from '../server/handler.ts';
 
 // This harness uses reserved origins, random in-memory identifiers and an injected transport.
@@ -17,47 +17,14 @@ const demo = {
   goal: 'Collect more enquiries.',
 };
 
-const mapping = (kind, prefix) => {
-  const types = {
-    text: 'short_text',
-    url: 'short_text',
-    textarea: 'long_text',
-    email: 'email',
-    tel: 'phone',
-    select: 'single_choice',
-  };
-  return JSON.stringify({
-    version: 1,
-    publicId: prefix.repeat(22),
-    consentWording: null,
-    fields: Object.fromEntries(
-      fields[kind].map(({ name, label, required, type, limit }, i) => [
-        name,
-        {
-          id: 'fld_' + prefix.repeat(15) + i,
-          label,
-          required,
-          type: types[type],
-          maxLength: limit,
-          ...(type === 'select' && {
-            options: Object.fromEntries(
-              topics.map((topic, j) => [topic, 'opt_' + prefix.repeat(15) + j]),
-            ),
-          }),
-        },
-      ]),
-    ),
-  });
-};
 const env = {
   VITE_SITE_ORIGIN: site,
   NITHLY_FORMS_API_ORIGIN: forms,
   VERCEL_ENV: 'preview',
   NITHLY_RATE_LIMIT_READY: 'true',
-  NITHLY_CONTACT_FORM: mapping('contact', 'a'),
-  NITHLY_DEMO_FORM: mapping('book-a-demo', 'b'),
-  NITHLY_CONTACT_FORM_API_KEY: 'nk_test_' + 'c'.repeat(43),
-  NITHLY_DEMO_FORM_API_KEY: 'nk_test_' + 'd'.repeat(43),
+  NITHLY_CONTACT_FORM_ID: 'a'.repeat(22),
+  NITHLY_DEMO_FORM_ID: 'b'.repeat(22),
+  NITHLY_WEBSITE_API_KEY: 'nk_test_' + 'c'.repeat(43),
 };
 const config = readConfig(env);
 const request = (kind, answers, headers = {}, body = JSON.stringify({ answers, fax: '' })) =>
@@ -91,8 +58,7 @@ test('the draft site rejects Live keys even with the approved production origins
     VERCEL_ENV: 'production',
     NITHLY_LIVE_SITE_ORIGIN: site,
     NITHLY_LIVE_FORMS_ORIGIN: forms,
-    NITHLY_CONTACT_FORM_API_KEY: 'nk_live_' + 'c'.repeat(43),
-    NITHLY_DEMO_FORM_API_KEY: 'nk_live_' + 'd'.repeat(43),
+    NITHLY_WEBSITE_API_KEY: 'nk_live_' + 'c'.repeat(43),
   };
   const response = await handleForm(new Request(site + '/api/forms/book-a-demo'), production);
   assert.deepEqual(await response.json(), { ready: false, test: false });
@@ -108,7 +74,7 @@ test('only a single route parameter matching the form path is accepted', async (
     assert.deepEqual(await response.json(), { ready: true, test: true });
 
     const post = new Request(path + query, { method: 'POST' });
-    assert.equal((await handleForm(post, { ...env, NITHLY_CONTACT_FORM_API_KEY: '' })).status, 503);
+    assert.equal((await handleForm(post, { ...env, NITHLY_WEBSITE_API_KEY: '' })).status, 503);
 
     const other = kind === 'contact' ? 'book-a-demo' : 'contact';
     for (const invalid of [
@@ -132,26 +98,16 @@ test('unknown routes, disabled intake and absent or mismatched configuration fai
   assert.equal((await handleForm(new Request(site + '/api/forms/contact'), env)).status, 200);
   assert.ok(config);
   for (const override of [
-    { NITHLY_CONTACT_FORM: '' },
-    { NITHLY_DEMO_FORM: env.NITHLY_CONTACT_FORM },
-    { NITHLY_CONTACT_FORM_API_KEY: undefined },
-    { NITHLY_DEMO_FORM_API_KEY: undefined },
-    { NITHLY_CONTACT_FORM_API_KEY: 'nk_test_invalid' },
-    { NITHLY_CONTACT_FORM_API_KEY: 'nk_live_' + 'e'.repeat(43) },
+    { NITHLY_CONTACT_FORM_ID: '' },
+    { NITHLY_DEMO_FORM_ID: env.NITHLY_CONTACT_FORM_ID },
+    { NITHLY_WEBSITE_API_KEY: undefined },
+    { NITHLY_WEBSITE_API_KEY: 'nk_test_invalid' },
+    { NITHLY_WEBSITE_API_KEY: 'nk_live_' + 'e'.repeat(43) },
     { NITHLY_RATE_LIMIT_READY: 'false' },
     { NITHLY_FORMS_API_ORIGIN: 'http://forms.example.test' },
     { NITHLY_FORMS_API_ORIGIN: site },
     { NITHLY_LIVE_SITE_ORIGIN: site },
     { NITHLY_LIVE_FORMS_ORIGIN: forms },
-    { NITHLY_DEMO_FORM_API_KEY: 'nk_live_' + 'e'.repeat(43) },
-    { NITHLY_CONTACT_FORM: env.NITHLY_CONTACT_FORM.replace('Support', 'Sales') },
-    { NITHLY_DEMO_FORM: env.NITHLY_DEMO_FORM.replace('short_text', 'long_text') },
-    {
-      NITHLY_CONTACT_FORM: env.NITHLY_CONTACT_FORM.replace(
-        '"consentWording":null',
-        '"consentWording":"Subscribe"',
-      ),
-    },
   ])
     assert.equal(readConfig({ ...env, ...override }), null);
 });
@@ -170,31 +126,12 @@ test('availability diagnostics identify failed checks without exposing configura
     [{ VERCEL_ENV: undefined }, ['unsupported_deployment']],
     [{ NITHLY_LIVE_SITE_ORIGIN: site }, ['site_origin_mode_mismatch']],
     [{ NITHLY_LIVE_FORMS_ORIGIN: forms }, ['forms_origin_mode_mismatch']],
-    [{ NITHLY_CONTACT_FORM_API_KEY: 'invalid' }, ['contact:invalid_key']],
-    [{ NITHLY_DEMO_FORM_API_KEY: 'nk_live_' + 'a'.repeat(43) }, ['book-a-demo:key_mode_mismatch']],
-    [{ NITHLY_CONTACT_FORM: 'invalid' }, ['contact:invalid_mapping_json']],
-    [{ NITHLY_DEMO_FORM: '{}' }, ['book-a-demo:invalid_mapping']],
+    [{ NITHLY_WEBSITE_API_KEY: 'invalid' }, ['invalid_website_key']],
+    [{ NITHLY_CONTACT_FORM_ID: 'invalid' }, ['contact:invalid_form_id']],
+    [{ NITHLY_DEMO_FORM_ID: 'invalid' }, ['book-a-demo:invalid_form_id']],
+    [{ NITHLY_DEMO_FORM_ID: env.NITHLY_CONTACT_FORM_ID }, ['duplicate_form_id']],
     [
-      { NITHLY_DEMO_FORM: env.NITHLY_DEMO_FORM.replace('Work email', 'Private label') },
-      ['book-a-demo:invalid_field:email'],
-    ],
-    [
-      { NITHLY_CONTACT_FORM: env.NITHLY_CONTACT_FORM.replace('Support', 'Private label') },
-      ['contact:invalid_topic_options'],
-    ],
-    [
-      { NITHLY_DEMO_FORM: env.NITHLY_DEMO_FORM.replace('b'.repeat(22), 'a'.repeat(22)) },
-      ['duplicate_form_id'],
-    ],
-    [
-      { NITHLY_DEMO_FORM: env.NITHLY_DEMO_FORM.replace('b'.repeat(15) + '1', 'b'.repeat(15) + '0') },
-      ['book-a-demo:duplicate_mapping_ids'],
-    ],
-    [
-      {
-        NITHLY_CONTACT_FORM_API_KEY: 'nk_live_' + 'c'.repeat(43),
-        NITHLY_DEMO_FORM_API_KEY: 'nk_live_' + 'd'.repeat(43),
-      },
+      { NITHLY_WEBSITE_API_KEY: 'nk_live_' + 'c'.repeat(43) },
       [
         'live_blocked_in_draft',
         'live_requires_production',
@@ -203,8 +140,8 @@ test('availability diagnostics identify failed checks without exposing configura
       ],
     ],
     [
-      { NITHLY_CONTACT_FORM_API_KEY: '', NITHLY_DEMO_FORM: '' },
-      ['contact:missing_key', 'book-a-demo:missing_mapping'],
+      { NITHLY_WEBSITE_API_KEY: '', NITHLY_CONTACT_FORM_ID: '', NITHLY_DEMO_FORM_ID: '' },
+      ['missing_website_key', 'contact:missing_form_id', 'book-a-demo:missing_form_id'],
     ],
   ];
   for (const [override, issues] of cases) {
@@ -230,7 +167,7 @@ test('availability diagnostics identify failed checks without exposing configura
   ]);
   warnings.mock.resetCalls();
   await handleForm(new Request(url), env);
-  await handleForm(request('contact', contact), { ...env, NITHLY_CONTACT_FORM: '' });
+  await handleForm(request('contact', contact), { ...env, NITHLY_CONTACT_FORM_ID: '' });
   assert.equal(warnings.mock.callCount(), 0);
 });
 
@@ -277,7 +214,7 @@ test('refuse malformed, oversized, cross-origin, spam and invalid submissions be
     assert.equal((await submit(req, config, 'contact', fail)).status, status);
 });
 
-test('separate routing, published IDs, no dashboard credentials, and same-key replay', async () => {
+test('separate form IDs, published label keys, shared website key and same-key replay', async () => {
   for (const [kind, answers] of [
     ['contact', contact],
     ['book-a-demo', demo],
@@ -303,29 +240,37 @@ test('separate routing, published IDs, no dashboard credentials, and same-key re
       assert.equal(result.status, 200);
       assert.deepEqual(await result.json(), { received: true });
     }
-    const binding = config.forms[kind];
     const { url, init } = outgoing[0];
     assert.equal(
       url,
-      forms + '/api/v1/public/integrations/forms/' + binding.publicId + '/submissions',
+      forms + '/api/v1/public/integrations/forms/' + config.forms[kind] + '/submissions',
     );
     assert.deepEqual(init.headers, {
-      Authorization: 'Bearer ' + binding.key,
+      Authorization: 'Bearer ' + env.NITHLY_WEBSITE_API_KEY,
       'Content-Type': 'application/json',
       'Idempotency-Key': key,
     });
     assert.equal(init.credentials, 'omit');
     assert.equal(init.redirect, 'error');
     assert.equal(init.body, outgoing[1].init.body);
-    assert.deepEqual(
-      JSON.parse(init.body).answers,
-      Object.fromEntries(
-        Object.entries(answers).map(([field, value]) => [
-          binding.fieldIds[field],
-          field === 'topic' ? binding.options[value] : value,
-        ]),
-      ),
-    );
+    const expected =
+      kind === 'contact'
+        ? {
+            full_name: contact.name,
+            email_address: contact.email,
+            company_name: contact.company,
+            topic: 'support',
+            message: contact.message,
+          }
+        : {
+            full_name: demo.name,
+            work_email: demo.email,
+            company_name: demo.company,
+            website: demo.website,
+            phone_number: demo.phone,
+            'what_would_you_like_to_achieve?': demo.goal,
+          };
+    assert.deepEqual(JSON.parse(init.body).answers, expected);
   }
 });
 
@@ -401,7 +346,7 @@ test('only a valid stored or replayed receipt succeeds, and errors are redacted'
       422,
       {
         code: 'validation_failed',
-        fields: { [config.forms.contact.fieldIds.email]: 'invalid_email' },
+        fields: { email_address: 'invalid_email' },
       },
       422,
     ],

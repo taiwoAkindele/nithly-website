@@ -165,27 +165,9 @@ const createForm = async (kind, org, websiteId) => {
       formsHost + '/api/v1/public/integrations/forms/' + published.publicId + '/submissions',
     'Wrong published endpoint',
   );
-  const mapped = {};
-  for (const field of fields[kind]) {
-    const info = guide.fields.find((item) => item.label === field.label);
-    const settings = published.draft.fields.find((item) => item.id === info.id);
-    mapped[field.name] = {
-      ...info,
-      maxLength: settings.maxLength,
-      minLength: settings.minLength,
-      ...(info.options && {
-        options: Object.fromEntries(info.options.map(({ id, label }) => [label, id])),
-      }),
-    };
-  }
-  const mapping = JSON.stringify({
-    publicId: published.publicId,
-    version: guide.version,
-    consentWording: guide.consentWording,
-    fields: mapped,
-  });
   return {
-    mapping,
+    kind,
+    guide,
     path,
     name,
     formId: published.id,
@@ -313,7 +295,6 @@ const exercise = async (browser, kind, form, workspace) => {
 // Exercise the notification worker on the isolated replica set only. The browser
 // intake remains in Test mode and no external mail provider is used.
 const verifyNotification = async (form, key, owner) => {
-  const mapping = JSON.parse(form.mapping);
   const values = {
     name: 'Synthetic Test',
     email: 'sample@example.test',
@@ -322,9 +303,12 @@ const verifyNotification = async (form, key, owner) => {
     goal: 'Private test goal',
   };
   const answers = Object.fromEntries(
-    Object.entries(mapping.fields)
-      .filter(([name]) => Object.hasOwn(values, name))
-      .map(([name, field]) => [field.id, values[name]]),
+    fields[form.kind]
+      .filter(({ name }) => Object.hasOwn(values, name))
+      .map(({ name, label }) => [
+        form.guide.fields.find((field) => field.label === label).id,
+        values[name],
+      ]),
   );
   const init = {
     method: 'POST',
@@ -397,12 +381,11 @@ const run = async () => {
     environment: 'development',
   });
   Object.assign(env, {
-    NITHLY_CONTACT_FORM: contact.mapping,
-    NITHLY_DEMO_FORM: demo.mapping,
-    NITHLY_CONTACT_FORM_API_KEY: key.secret,
-    NITHLY_DEMO_FORM_API_KEY: key.secret,
+    NITHLY_CONTACT_FORM_ID: contact.publicId,
+    NITHLY_DEMO_FORM_ID: demo.publicId,
+    NITHLY_WEBSITE_API_KEY: key.secret,
   });
-  check(readConfig(env), 'Invalid published mapping');
+  check(readConfig(env), 'Invalid form configuration');
   const browser = await chromium.launch({
     executablePath: process.env.NITHLY_BROWSER_PATH,
     args: ['--disable-background-networking'],

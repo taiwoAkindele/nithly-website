@@ -1,103 +1,20 @@
-import { checkFields, fields, isRecord, topics, type Kind } from '../src/forms/fields.ts';
+import { checkFields, fields, isRecord, type Kind } from '../src/forms/fields.ts';
 import { draft } from '../src/forms/approval.ts';
 
 type Environment = Record<string, string | undefined>;
-type Binding = {
-  publicId: string;
-  version: number;
-  key: string;
-  fieldIds: Record<string, string>;
-  options: Record<string, string>;
-};
 
 const identifier = /^[a-zA-Z0-9_-]{22}$/u;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu;
 const httpsOrigin = (value: string | undefined) =>
   value && URL.canParse(value) && new URL(value).origin === value && value.startsWith('https://');
 
-const binding = (
-  kind: Kind,
-  raw: string | undefined,
-  key: string | undefined,
-  live: boolean,
-  issues: string[],
-): Binding | null => {
-  // Only fixed reasons and website-owned field names may reach the runtime logs.
-  const invalid = (reason: string) => {
-    issues.push(kind + ':' + reason);
-    return null;
-  };
-  if (!raw) issues.push(kind + ':missing_mapping');
-  if (!key) return invalid('missing_key');
-  if (!/^nk_(live|test)_[A-Za-z0-9_-]{43}$/u.test(key)) return invalid('invalid_key');
-  if (key.startsWith('nk_live_') !== live) return invalid('key_mode_mismatch');
-  if (!raw) return null;
-  let config: unknown;
-  try {
-    config = JSON.parse(raw);
-  } catch {
-    return invalid('invalid_mapping_json');
-  }
-  if (
-    !isRecord(config) ||
-    typeof config.publicId !== 'string' ||
-    !identifier.test(config.publicId) ||
-    typeof config.version !== 'number' ||
-    !Number.isSafeInteger(config.version) ||
-    config.version < 1 ||
-    config.consentWording !== null ||
-    !isRecord(config.fields) ||
-    Object.keys(config.fields).length !== fields[kind].length
-  )
-    return invalid('invalid_mapping');
-
-  const fieldIds: Record<string, string> = {};
-  const options: Record<string, string> = {};
-  for (const field of fields[kind]) {
-    const mapped = config.fields[field.name];
-    const types = {
-      text: 'short_text',
-      url: 'short_text',
-      textarea: 'long_text',
-      email: 'email',
-      tel: 'phone',
-      select: 'single_choice',
-    };
-    if (
-      !isRecord(mapped) ||
-      typeof mapped.id !== 'string' ||
-      !/^fld_[a-zA-Z0-9_-]{16}$/u.test(mapped.id) ||
-      mapped.label !== field.label ||
-      mapped.required !== field.required ||
-      mapped.type !== types[field.type] ||
-      mapped.minLength !== undefined ||
-      (['text', 'url', 'textarea'].includes(field.type) && mapped.maxLength !== field.limit)
-    )
-      return invalid('invalid_field:' + field.name);
-    fieldIds[field.name] = mapped.id;
-    if (field.type !== 'select') continue;
-    if (!isRecord(mapped.options) || Object.keys(mapped.options).length !== topics.length)
-      return invalid('invalid_topic_options');
-    for (const topic of topics) {
-      const option = mapped.options[topic];
-      if (typeof option !== 'string' || !/^opt_[a-zA-Z0-9_-]{16}$/u.test(option))
-        return invalid('invalid_topic_options');
-      options[topic] = option;
-    }
-  }
-  if (
-    new Set(Object.values(fieldIds)).size !== fields[kind].length ||
-    new Set(Object.values(options)).size !== Object.keys(options).length
-  )
-    return invalid('duplicate_mapping_ids');
-  return { publicId: config.publicId, version: config.version, key, fieldIds, options };
-};
+const submissionKey = (label: string) => label.trim().toLowerCase().replace(/\s+/gu, '_');
 
 export const readConfig = (env: Environment, issues: string[] = []) => {
   const site = env.VITE_SITE_ORIGIN;
   const origin = env.NITHLY_FORMS_API_ORIGIN;
-  // Both bindings must validate against the same key type.
-  const live = env.NITHLY_CONTACT_FORM_API_KEY?.startsWith('nk_live_') === true;
+  const key = env.NITHLY_WEBSITE_API_KEY;
+  const live = key?.startsWith('nk_live_') === true;
   const local =
     !env.VERCEL_ENV &&
     !live &&
@@ -119,23 +36,17 @@ export const readConfig = (env: Environment, issues: string[] = []) => {
   if (origin && (origin === env.NITHLY_LIVE_FORMS_ORIGIN) !== live)
     issues.push('forms_origin_mode_mismatch');
 
-  const contact = binding(
-    'contact',
-    env.NITHLY_CONTACT_FORM,
-    env.NITHLY_CONTACT_FORM_API_KEY,
-    live,
-    issues,
-  );
-  const demo = binding(
-    'book-a-demo',
-    env.NITHLY_DEMO_FORM,
-    env.NITHLY_DEMO_FORM_API_KEY,
-    live,
-    issues,
-  );
-  if (contact && demo && contact.publicId === demo.publicId) issues.push('duplicate_form_id');
-  if (issues.length || !site || !origin || !contact || !demo) return null;
-  return { site, origin, test: !live, forms: { contact, 'book-a-demo': demo } };
+  const contact = env.NITHLY_CONTACT_FORM_ID;
+  const demo = env.NITHLY_DEMO_FORM_ID;
+  if (!key) issues.push('missing_website_key');
+  else if (!/^nk_(live|test)_[A-Za-z0-9_-]{43}$/u.test(key)) issues.push('invalid_website_key');
+  if (!contact) issues.push('contact:missing_form_id');
+  else if (!identifier.test(contact)) issues.push('contact:invalid_form_id');
+  if (!demo) issues.push('book-a-demo:missing_form_id');
+  else if (!identifier.test(demo)) issues.push('book-a-demo:invalid_form_id');
+  if (contact && contact === demo) issues.push('duplicate_form_id');
+  if (issues.length || !site || !origin || !key || !contact || !demo) return null;
+  return { site, origin, test: !live, key, forms: { contact, 'book-a-demo': demo } };
 };
 
 /**
@@ -204,23 +115,24 @@ export const submit = async (
   const checked = checkFields(kind, input.answers);
   if (!checked) return respond(400);
   if (Object.keys(checked.errors).length) return respond(422, { fields: checked.errors });
-  const form = config.forms[kind];
+  const fieldKeys = fields[kind].map(({ name, label }) => [name, submissionKey(label)] as const);
   const answers = Object.fromEntries(
-    Object.entries(checked.values).map(([name, value]) => [
-      form.fieldIds[name],
-      name === 'topic' ? form.options[value] : value,
-    ]),
+    fieldKeys.flatMap(([name, fieldKey]) => {
+      const value = checked.values[name];
+      if (value === undefined) return [];
+      return [[fieldKey, name === 'topic' ? submissionKey(value) : value]];
+    }),
   );
   const session = visitSession(input.attribution);
   const started = Date.now();
   let status = 502;
   try {
     const result = await send(
-      config.origin + '/api/v1/public/integrations/forms/' + form.publicId + '/submissions',
+      config.origin + '/api/v1/public/integrations/forms/' + config.forms[kind] + '/submissions',
       {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer ' + form.key,
+          Authorization: 'Bearer ' + config.key,
           'Idempotency-Key': key,
           'Content-Type': 'application/json',
         },
@@ -241,7 +153,7 @@ export const submit = async (
       isRecord(receipt.fields)
     ) {
       const errors = receipt.fields;
-      const mapped = Object.entries(form.fieldIds).filter(([, id]) => Object.hasOwn(errors, id));
+      const mapped = fieldKeys.filter(([, fieldKey]) => Object.hasOwn(errors, fieldKey));
       if (mapped.length)
         return respond(422, {
           fields: Object.fromEntries(mapped.map(([name]) => [name, 'Check this answer.'])),
@@ -283,7 +195,8 @@ export const handleForm = async (request: Request, env: Environment, send = fetc
   if (request.method === 'GET') {
     const ready = Boolean(config && url.origin === config.site);
     if (config && !ready) issues.push('request_origin_mismatch');
-    if (issues.length) console.warn(JSON.stringify({ event: 'form_unavailable', form: kind, issues }));
+    if (issues.length)
+      console.warn(JSON.stringify({ event: 'form_unavailable', form: kind, issues }));
     return respond(200, { ready, test: config?.test === true });
   }
   if (!config || url.origin !== config.site) return respond(503, { ready: false });

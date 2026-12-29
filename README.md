@@ -38,8 +38,8 @@ Use the variable names in [.env.example](.env.example). Set public variables per
 | NITHLY_FORMS_API_ORIGIN | Exact HTTPS public Forms origin from the published guides. Staging uses https://forms.staging.nithly.com. |
 | NITHLY_LIVE_SITE_ORIGIN, NITHLY_LIVE_FORMS_ORIGIN | Approved production origin pair. Used to reject cross-environment configuration. |
 | NITHLY_RATE_LIMIT_READY | Set true only after applying distributed rate limits to both POST routes at the host. The application also checks a honeypot, the origin and the request size. |
-| NITHLY_CONTACT_FORM, NITHLY_DEMO_FORM | Separate server-side JSON mappings from the two published guides. |
-| NITHLY_CONTACT_FORM_API_KEY, NITHLY_DEMO_FORM_API_KEY | Server-only keys for the same website. Both must be Test keys or both Live keys. One website key can serve both forms. Withhold either key to disable both forms. |
+| NITHLY_CONTACT_FORM_ID, NITHLY_DEMO_FORM_ID | Distinct public form IDs from the published submission endpoints for Contact and Book a demo. |
+| NITHLY_WEBSITE_API_KEY | One server-only key for the website that owns both forms. Use a Test key for staging and a Live key only after release approval. Withhold the key to disable both forms. |
 
 ## Connecting the forms
 
@@ -58,7 +58,7 @@ In the authorised workspace, create and publish two dedicated forms on the same 
 | phone | — | Phone number, optional | phone, 40 |
 | goal | — | What would you like to achieve?, optional | long_text, 5000 |
 
-Each mapping contains `publicId`, positive integer `version`, `consentWording` set to null and `fields` keyed by website field name. Each field contains the actual `id`, `label`, `type` and `required` flag. Text fields also require `maxLength` as listed above, with no minimum. Topic requires an `options` object keyed by the four exact labels with published option IDs as values. The two public IDs must differ. Use only the actual published values. The adapter checks the stored mapping, while the upstream checks the current published schema. Review the mapping after each publication. The API has no version pin for a submission without marketing consent.
+In Share → Use your own server, copy the ID between `/forms/` and `/submissions` in each endpoint. Both forms must belong to the website that issued the key. The website sends the published labels in lowercase, replacing each run of whitespace with one underscore. For example, `Work email` becomes `work_email`, `Product enquiry` becomes `product_enquiry` and `What would you like to achieve?` becomes `what_would_you_like_to_achieve?`. Keep the published labels and option labels in sync with the website. The local availability check validates configuration, and the Forms API checks the published fields on submission. Deploy the API with label-key support before deploying this website.
 
 The website sends JSON to its own `/api/forms/contact` and `/api/forms/book-a-demo`. The server sends a Bearer-authenticated request to `/api/v1/public/integrations/forms/{publicId}/submissions` on the public host without an Origin or dashboard cookie. A 201 receipt or a 200 replay with the required header and valid receipt is necessary for success. Retries within the page reuse the same key and payload for up to seven days. After a reload, verify the earlier request in Nithly before retrying. No answers or tokens go into browser storage.
 
