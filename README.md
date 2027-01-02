@@ -21,7 +21,7 @@ The build type-checks, builds the browser bundle, renders the React route regist
 - `src/app.tsx` defines the pages and copy for metadata. `src/render.tsx` renders HTML and structured data. `scripts/prerender.mjs` generates the site, validates the legal redirects and checks the indexing policy.
 - `src/pages/`, `src/components/`, `src/nithly.css`, `src/styles.css` and `src/motion.css` contain page content, navigation, brand tokens and responsive styles.
 - `src/forms/` contains the website fields, validation and browser states. `api/forms/[kind].js` is the Vercel server function. `server/handler.ts` validates configuration and requests, forwards only mapped answers and checks the receipt. A static file host alone cannot run this adapter. [Vercel Node runtime](https://vercel.com/docs/functions/runtimes/node-js)
-- `public/product/` contains screenshots of the current dashboard built from the local source, with synthetic example data. `public/fonts/` contains Inter and its SIL licence. The display stack uses the supplied Manrope, Inter and system fallback order.
+- `public/product/` contains screenshots of the current dashboard built from the local source, with synthetic example data. `public/fonts/` contains Inter and its SIL licence. Inter is the approved typeface for headings and body text, followed by the system fallbacks.
 - `public/studio.webp` is a generated editorial illustration. [Asset notes](evidence/ASSETS.md) and [test evidence](evidence/RELEASE.md) accompany the build.
 
 ## Configuration

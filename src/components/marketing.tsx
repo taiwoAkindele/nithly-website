@@ -7,10 +7,10 @@ const shots = {
   detail: [
     1152,
     758,
-    'An enquiry from Amara asking for a quote for a new shop, with contact details and the original message.',
+    'An enquiry from Amara Okoye asking for a quote for a shop, with contact details and the original message.',
   ],
   forms: [1344, 956, 'A project enquiry form with a name, an email address and a message.'],
-  websites: [1672, 1022, 'A connected website with a verified domain and production eligibility.'],
+  websites: [1672, 1022, 'A connected website with a verified domain, ready to take responses.'],
   responses: [1704, 1168, 'The Responses tab with search, filters and CSV export.'],
   list: [1592, 446, 'Three project enquiries grouped by date, email and answers.'],
 } as const;
